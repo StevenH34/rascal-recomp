@@ -20,6 +20,30 @@ the BIOS pad buffers.
 The BIOS pad stubs `B(12h)`-`B(16h)` exist in the EXE but nothing in it calls
 their wrappers; they are unused library code.
 
+## Frame order
+
+Function-entry trace over 62 gameplay frames (live). Every frame runs, in
+order:
+
+1. `FrameFlip` (`0x8001AB08`): swaps the draw buffers at `0x8009AFEC`, then
+   calls `PadUpdate` (`0x8002A184`, which calls `PadReadPort1`) and
+   `StickCalibrate`. Its D-pad image scroll only runs while
+   `0x8009B1E4 != 0`.
+2. `FrameLoop` (`0x8001A77C`) calls `GameFrame` (`0x80022E58`).
+3. `GameFrame` runs `PlayerMoveUpdate` once, which calls `CameraUpdate` near
+   its end.
+
+The pad is read before any game logic in the same frame. `FrameLoop` sets
+`0x8009AFB0` when the previous frame overran (`0x8009B21C > 1`); `GameFrame`
+then runs `PlayerMoveUpdate` and `CameraUpdate` a second time in the same
+frame. Anything the mod does per update must therefore be per call, not per
+frame. The trace saw one call per frame, at 60 updates per second.
+
+`PadUpdate` copies the previous input word to `0x8009AE64` before writing the
+new one to `0x8009B2FC`. While `0x8009AAA0 == 2` (the attract demo, started
+when `0x8009B318 != 0`) it replays recorded input from `PAD.BIN` into
+`0x8009B2FC`, but `PadReadPort1` still reads the live stick.
+
 ## Native analog support
 
 `PadReadPort1` branches on the controller id's high nibble:
@@ -46,8 +70,9 @@ centre is at `0x8009AA80` / `0x8009AA84`, and the per-direction ranges at
 `0x8009AA88`-`0x8009AA94`. Live, these hold the identity: centre 0, ranges
 ±0x8000. Only `StickCalibrate` reads them and nothing in the EXE writes them,
 so it is a no-op and the game has no calibration screen. Its only caller is
-`AuxScreenFrame` (`0x8001AB08`), a non-gameplay screen loop, so gameplay
-never runs it. Live gameplay stick values matched the raw formula exactly.
+`FrameFlip` (`0x8001AB08`), which runs at the end of every frame, gameplay
+included, so the stick values the game uses have been through it. Live
+gameplay stick values matched the raw formula exactly.
 
 ## Movement
 
@@ -75,6 +100,30 @@ Player state (live):
 walks toward +Z, 1024 toward -X, 2048 toward -Z, 3072 toward +X, and 512
 diagonally toward -X/+Z. Increasing yaw turns from +Z toward -X. Y (the second
 coordinate) is vertical and barely changed on flat floor.
+
+**How mode 1 reads input (live).** Direction comes only from the direction
+bits of `0x8009B2FC` (0x10 up, 0x20 right, 0x40 down, 0x80 left).
+`PadReadPort1` sets those bits from the stick (threshold `0x2BC0`), so a
+pushed stick and a held D-pad look the same to this code. Right or left alone
+turns Rascal on the spot by a fixed 0x20 per update, whatever the deflection:
+a weak and a full push right both turned -1312 units in the same time. Up
+with right or left turns at a slower rate while walking. Up walks forward and
+down walks back. The stick values `0x8009B0A4` / `0x8009B0B0` only set the
+speed caps: forward 600 and back or sideways 300, scaled by stick
+strength. Because the direction comes from the bits, steering mode 1 means
+rewriting `0x8009B2FC` as well as the stick values.
+
+`PlayerMoveUpdate` returns early unless the player state
+`0x800C1620 == 0x40`. Its first call, `PlayerDoorUpdate` (`0x8002C524`),
+runs door and transition sequences that can switch to mode 4 and set
+`0x8009B2D0` in the middle of the frame. The first read of the mode after
+that call is `0x8002D918` (`lw a0, 0xC4(gp)`, word `8F8400C4`). It runs only
+when the player state is 0x40, after the door logic and before anything else
+reads the input word or the stick.
+
+Other code that reads the direction bits later in the same frame:
+`FUN_8003D5B8` turns something that follows a path by ±0x18 with left/right.
+It is not yet known whether this can run in mode 1.
 
 Analog behaviour (live): speed scales with stick travel past the per-axis
 deadzone. Over 0.8 s, full forward covered 12178 units and a 37% push covered
@@ -110,23 +159,41 @@ Each frame:
    (`0x8007AE88`). Yaw changes by at most 0x30 per frame and pitch by at most
    0x60.
 
-No button rotates the camera in the original game: L1, L2, R1, R2 and Select
-were tested live.
+The easing in step 1 is stored by `0x80049424`, `sh v0, 0x908(gp)` (word
+`A7820908`), with the new offset in `v0`. `FUN_80048F58` also writes
+`0x8009B300`, outside the per-frame path.
+
+**L2/R2 step the preset (live).** `GameFrame` adds 1 to `0x8009B362` (mod 6)
+on a new R2 press and subtracts 1 on a new L2 press. The offset then eases to
+the new preset over about a second. An earlier note said no button turns the
+camera; that test was in a room where the effect is small (below). Holding
+L2 also sets `0x8009AF18 = 600` in `CameraUpdate`.
+
+**Camera zones.** `CameraUpdate` pulls the camera position toward fixed
+points from two lists, at `0x8012750C` and `0x80127500`. In the room of the
+slot 0 save state the second list is non-empty and holds the camera in
+place. Setting preset 3 there (0x800, the front of Rascal) eased
+`0x8009B300` to 0x7F9 and turned the camera yaw by about 540 units, but the
+camera position at `0x800CEFA0` did not move. Changing the offset only orbits
+the camera where no zone holds it.
 
 ## Implications for the mod plan
 
 - Presenting a DualShock (`[controller] default_mode = "analog"`) turns on
   native variable-speed, D-pad-mirrored movement with no mod code.
 - Normal movement is tank controls (mode 1), and mode 0 cannot be reused.
-  Plan: each frame, before `PlayerMoveUpdate`, turn the yaw at `0x800C1672`
-  toward `(-camera_yaw - stick_angle) & 0xFFF` at a turn rate, and give the
-  game "forward" with the stick's distance from centre. The game keeps its
-  own speed, acceleration and animations.
-- Right-stick camera: add a manual offset to `0x8009B300`. On release, the
-  game's own easing toward the preset brings the camera back to its normal
-  follow angle. While the stick is held, apply the offset after the easing
-  step (an instruction hook in `CameraUpdate`) so the easing does not fight
-  it.
+  Plan: on each `PlayerMoveUpdate` call, at the instruction hook
+  `0x8002D918`, turn the yaw at `0x800C1672` toward
+  `(-camera_yaw - stick_angle) & 0xFFF` at a turn rate. Then give the game
+  "forward" with the stick's distance from centre: direction bits of
+  `0x8009B2FC` set to up only, stick X 0 and stick Y the strength. The game
+  keeps its own speed, acceleration and animations.
+- Leave the attract demo alone: skip while `0x8009B318 != 0`.
+- Right-stick camera: an instruction hook on the easing store `0x80049424`
+  can replace `v0`. While the stick is held, store the previous offset plus
+  the stick's turn instead of the eased value, so the easing does not fight
+  it. On release, the game's easing returns the camera to the L2/R2 preset.
+  Indoors, camera zones limit how far this moves the camera.
 - The 34% per-axis deadzone is a square, not a radial one, and it is large.
   Ape-style radial shaping would need either `anti_deadzone` tuning or
   patching `0x8009B3A0` / `0x8009B3A4`.

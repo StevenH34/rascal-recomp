@@ -36,7 +36,7 @@ pc = 0x8002D820
 name = "PlayerMoveUpdate"
 emit = false
 status = "confirmed"
-note = "Per-frame player movement; mode 0x8009AABC (1 = tank); analog speed live-verified"
+note = "Per-frame player movement; mode 0x8009AABC (1 = tank); mode 1 steers from the direction bits of 0x8009B2FC, the stick only scales speed (live). First mode read after the door logic: 0x8002D918"
 
 [[func]]
 pc = 0x80090228
@@ -57,7 +57,7 @@ pc = 0x800492F8
 name = "CameraUpdate"
 emit = false
 status = "confirmed"
-note = "Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at"
+note = "Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at. Eased offset stored by sh v0 at 0x80049424"
 
 [[func]]
 pc = 0x8004BA34
@@ -68,17 +68,17 @@ note = "Level setup; picks movement mode 0x8009AABC (1 tank default, 2 for some 
 
 [[func]]
 pc = 0x8001AB08
-name = "AuxScreenFrame"
+name = "FrameFlip"
 emit = false
-status = "guessed"
-note = "Per-frame draw + PadUpdate + StickCalibrate for a non-gameplay screen; D-pad scrolls an image; reached from callback 0x80018E40"
+status = "confirmed"
+note = "End of every frame, gameplay included (live): draw-buffer swap at 0x8009AFEC, PadUpdate, StickCalibrate. D-pad scrolls an image only while 0x8009B1E4 != 0"
 
 [[func]]
 pc = 0x8002A184
 name = "PadUpdate"
 emit = false
 status = "confirmed"
-note = "Per-frame pad poll: PadReadPort1 -> 0x8009B2FC (previous at 0x8009AE64); also replays demo input from PAD.BIN"
+note = "Per-frame pad poll (from FrameFlip): PadReadPort1 -> 0x8009B2FC (previous at 0x8009AE64); while 0x8009AAA0 == 2 it replays demo input from PAD.BIN instead"
 
 [[func]]
 pc = 0x8007992C
@@ -93,3 +93,24 @@ name = "ratan2"
 emit = false
 status = "confirmed"
 note = "libgte ratan2(y, x) -> 4096-per-turn angle"
+
+[[func]]
+pc = 0x8001A77C
+name = "FrameLoop"
+emit = false
+status = "guessed"
+note = "Gameplay frame driver called from GameMain's loop; sets 0x8009AFB0 (catch-up frame) and calls GameFrame. Ghidra cannot decompile its body"
+
+[[func]]
+pc = 0x80022E58
+name = "GameFrame"
+emit = false
+status = "confirmed"
+note = "Per-frame game logic: L2/R2 step camera preset 0x8009B362; runs PlayerMoveUpdate once, twice when 0x8009AFB0 == 1"
+
+[[func]]
+pc = 0x8002C524
+name = "PlayerDoorUpdate"
+emit = false
+status = "guessed"
+note = "First call in PlayerMoveUpdate; door/transition sequences that can set mode 4 and lock flag 0x8009B2D0 mid-frame"

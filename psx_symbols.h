@@ -8,15 +8,23 @@
 #define PSX_FN_GameMain 0x80019338u
 #define func_80019338 GameMain  /* alias */
 
-/* guessed: Per-frame draw + PadUpdate + StickCalibrate for a non-gameplay screen; D-pad scrolls an image; reached from callback 0x80018E40 */
-#define PSX_FN_AuxScreenFrame 0x8001AB08u
-#define func_8001AB08 AuxScreenFrame  /* alias */
+/* guessed: Gameplay frame driver called from GameMain's loop; sets 0x8009AFB0 (catch-up frame) and calls GameFrame. Ghidra cannot decompile its body */
+#define PSX_FN_FrameLoop 0x8001A77Cu
+#define func_8001A77C FrameLoop  /* alias */
+
+/* confirmed: End of every frame, gameplay included (live): draw-buffer swap at 0x8009AFEC, PadUpdate, StickCalibrate. D-pad scrolls an image only while 0x8009B1E4 != 0 */
+#define PSX_FN_FrameFlip 0x8001AB08u
+#define func_8001AB08 FrameFlip  /* alias */
+
+/* confirmed: Per-frame game logic: L2/R2 step camera preset 0x8009B362; runs PlayerMoveUpdate once, twice when 0x8009AFB0 == 1 */
+#define PSX_FN_GameFrame 0x80022E58u
+#define func_80022E58 GameFrame  /* alias */
 
 /* confirmed: Decodes port 1 TAP buffer 0x801BFD78; DualShock -> stick X/Y at 0x8009B0A4/B0B0 (live-verified) */
 #define PSX_FN_PadReadPort1 0x80029AF8u
 #define func_80029AF8 PadReadPort1  /* alias */
 
-/* confirmed: Per-frame pad poll: PadReadPort1 -> 0x8009B2FC (previous at 0x8009AE64); also replays demo input from PAD.BIN */
+/* confirmed: Per-frame pad poll (from FrameFlip): PadReadPort1 -> 0x8009B2FC (previous at 0x8009AE64); while 0x8009AAA0 == 2 it replays demo input from PAD.BIN instead */
 #define PSX_FN_PadUpdate 0x8002A184u
 #define func_8002A184 PadUpdate  /* alias */
 
@@ -24,11 +32,15 @@
 #define PSX_FN_StickCalibrate 0x8002B280u
 #define func_8002B280 StickCalibrate  /* alias */
 
-/* confirmed: Per-frame player movement; mode 0x8009AABC (1 = tank); analog speed live-verified */
+/* guessed: First call in PlayerMoveUpdate; door/transition sequences that can set mode 4 and lock flag 0x8009B2D0 mid-frame */
+#define PSX_FN_PlayerDoorUpdate 0x8002C524u
+#define func_8002C524 PlayerDoorUpdate  /* alias */
+
+/* confirmed: Per-frame player movement; mode 0x8009AABC (1 = tank); mode 1 steers from the direction bits of 0x8009B2FC, the stick only scales speed (live). First mode read after the door logic: 0x8002D918 */
 #define PSX_FN_PlayerMoveUpdate 0x8002D820u
 #define func_8002D820 PlayerMoveUpdate  /* alias */
 
-/* confirmed: Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at */
+/* confirmed: Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at. Eased offset stored by sh v0 at 0x80049424 */
 #define PSX_FN_CameraUpdate 0x800492F8u
 #define func_800492F8 CameraUpdate  /* alias */
 
