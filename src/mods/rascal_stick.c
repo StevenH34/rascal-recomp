@@ -11,16 +11,26 @@ int rascal_stick_strength(int32_t x, int32_t y) {
     return (int)lround(r);
 }
 
+static int rascal_angle_of(double turns) {
+    return (int)lround(turns * 4096.0) & 0xFFF;
+}
+
 int rascal_stick_angle(int32_t x, int32_t y) {
     if (x == 0 && y == 0)
         return 0;
     /* atan2(x, y) measures clockwise from up: right is +pi/2. */
-    const double turns = atan2((double)x, (double)y) / (2.0 * RASCAL_PI);
-    return (int)lround(turns * 4096.0) & 0xFFF;
+    return rascal_angle_of(atan2((double)x, (double)y) / (2.0 * RASCAL_PI));
 }
 
-int rascal_target_yaw(int camera_yaw, int stick_angle) {
-    return (-camera_yaw - stick_angle) & 0xFFF;
+int rascal_heading_of(int32_t dx, int32_t dz) {
+    if (dx == 0 && dz == 0)
+        return 0;
+    /* Forward is (-sin(yaw), cos(yaw)). */
+    return rascal_angle_of(atan2(-(double)dx, (double)dz) / (2.0 * RASCAL_PI));
+}
+
+int rascal_target_yaw(int view_yaw, int stick_angle) {
+    return (view_yaw - stick_angle) & 0xFFF;
 }
 
 int rascal_angle_diff(int from, int to) {
@@ -37,15 +47,6 @@ int rascal_turn_toward(int yaw, int target, int max_step) {
     return (yaw + d) & 0xFFF;
 }
 
-int rascal_facing_scale(int abs_diff) {
-    if (abs_diff <= RASCAL_FACE_FULL)
-        return RASCAL_STRENGTH_MAX;
-    if (abs_diff >= RASCAL_FACE_NONE)
-        return 0;
-    return RASCAL_STRENGTH_MAX * (RASCAL_FACE_NONE - abs_diff) /
-           (RASCAL_FACE_NONE - RASCAL_FACE_FULL);
-}
-
 int32_t rascal_game_stick_y(int strength) {
     if (strength <= 0)
         return 0;
@@ -59,32 +60,76 @@ int32_t rascal_game_stick_y(int strength) {
                RASCAL_STRENGTH_MAX;
 }
 
+static int16_t rascal_clamp16(double v) {
+    const long r = lround(v);
+    return (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
+}
+
+void rascal_rotate_velocity(int16_t *x, int16_t *z, int delta) {
+    if (delta == 0)
+        return;
+    const double a = (double)delta * (2.0 * RASCAL_PI / 4096.0);
+    const double c = cos(a), s = sin(a);
+    const double vx = *x, vz = *z;
+    *x = rascal_clamp16(vx * c - vz * s);
+    *z = rascal_clamp16(vz * c + vx * s);
+}
+
 void rascal_move_step(const RascalMoveIn *in, RascalMoveOut *out) {
     const int strength = rascal_stick_strength(in->stick_x, in->stick_y);
 
     out->yaw = in->yaw & 0xFFF;
     out->active = strength > 0;
-    out->forward = 0;
+    out->turned = 0;
     out->stick_y = 0;
     if (!out->active)
         return;
 
     const int target = rascal_target_yaw(
-        in->camera_yaw, rascal_stick_angle(in->stick_x, in->stick_y));
-    out->yaw = rascal_turn_toward(out->yaw, target, RASCAL_TURN_STEP);
-
-    int remaining = rascal_angle_diff(out->yaw, target);
-    if (remaining < 0)
-        remaining = -remaining;
-    const int walk =
-        strength * rascal_facing_scale(remaining) / RASCAL_STRENGTH_MAX;
-    out->forward = walk > 0;
-    out->stick_y = rascal_game_stick_y(walk);
+        in->view_yaw, rascal_stick_angle(in->stick_x, in->stick_y));
+    out->yaw = rascal_turn_toward(out->yaw, target, in->turn_step);
+    out->turned = rascal_angle_diff(in->yaw & 0xFFF, out->yaw);
+    out->stick_y = rascal_game_stick_y(strength);
 }
 
-int rascal_camera_turn(int offset, int rx, int speed) {
+int rascal_camera_swing(int heading, int target) {
+    const int gap = rascal_angle_diff(heading, target);
+    int step = gap / RASCAL_SWING_DIV;
+    if (step == 0 && gap != 0)
+        step = gap > 0 ? 1 : -1; /* close the last few units too */
+    if (step > RASCAL_SWING_MAX)
+        step = RASCAL_SWING_MAX;
+    else if (step < -RASCAL_SWING_MAX)
+        step = -RASCAL_SWING_MAX;
+    return (heading + step) & 0xFFF;
+}
+
+void rascal_camera_place(int32_t *x, int32_t *z, int32_t px, int32_t pz,
+                         int heading, int distance) {
+    const double a = (double)heading * (2.0 * RASCAL_PI / 4096.0);
+    /* Behind is minus forward, and forward is (-sin, cos). */
+    const double tx = px + sin(a) * distance;
+    const double tz = pz - cos(a) * distance;
+    *x += (int32_t)lround((tx - *x) / RASCAL_CAMERA_EASE);
+    *z += (int32_t)lround((tz - *z) / RASCAL_CAMERA_EASE);
+}
+
+int32_t rascal_game_camera_y(const RascalCameraHeightIn *in) {
+    /* CameraUpdate (0x800492F8): only half of Rascal's height above the
+     * smoothed ground level reaches the camera, so jumps barely move it. */
+    return in->ground_ref - in->lift - 8 * in->standing +
+           (in->player_y - in->ground_ref + 0xC80) / 2;
+}
+
+int32_t rascal_camera_y(const RascalCameraHeightIn *in, int distance) {
+    const int64_t above = (int64_t)in->player_y - rascal_game_camera_y(in);
+    return in->player_y -
+           (int32_t)(above * distance / RASCAL_GAME_CAMERA_DISTANCE);
+}
+
+int rascal_camera_turn(int heading, int rx, int speed) {
     int dx = rx - 0x80;
     if (dx < -127)
         dx = -127;
-    return (offset + speed * dx / 127) & 0xFFF;
+    return (heading + speed * dx / 127) & 0xFFF;
 }

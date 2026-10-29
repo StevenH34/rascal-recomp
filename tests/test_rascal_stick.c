@@ -52,16 +52,26 @@ static void test_angle(void) {
     expect_int(rascal_stick_angle(-20000, 20000), 3584, "up-left");
 }
 
+static void test_heading_of(void) {
+    /* Live (CONTROLS_RE.md): yaw 0 walks +Z, 1024 toward -X. */
+    expect_int(rascal_heading_of(0, 1000), 0, "+Z");
+    expect_int(rascal_heading_of(-1000, 0), 1024, "-X");
+    expect_int(rascal_heading_of(0, -1000), 2048, "-Z");
+    expect_int(rascal_heading_of(1000, 0), 3072, "+X");
+    expect_int(rascal_heading_of(-1000, 1000), 512, "-X/+Z diagonal");
+}
+
 static void test_target_yaw(void) {
-    /* Mode 0's own headings at 0x8009AEE4 (CONTROLS_RE.md), camera yaw 0:
-     * up 0, up-left 0x200, down-left 0x600. Its "left" is 0x4C8, not a true
-     * quarter turn; the mod uses the true stick angle. */
+    /* Mode 0's own headings at 0x8009AEE4 (CONTROLS_RE.md), camera yaw 0,
+     * so walking away from the camera is yaw 0: up 0, up-left 0x200,
+     * down-left 0x600. Its "left" is 0x4C8, not a true quarter turn; the mod
+     * uses the true stick angle. */
     expect_int(rascal_target_yaw(0, 0), 0, "up, camera 0");
     expect_int(rascal_target_yaw(0, 3584), 0x200, "up-left, camera 0");
     expect_int(rascal_target_yaw(0, 2560), 0x600, "down-left, camera 0");
-    expect_int(rascal_target_yaw(1000, 0), (-1000) & 0xFFF, "up follows camera");
-    expect_int(rascal_target_yaw(1452, 1024), (-1452 - 1024) & 0xFFF,
-               "right, live camera yaw");
+    expect_int(rascal_target_yaw(1000, 0), 1000, "up walks away from camera");
+    expect_int(rascal_target_yaw(1000, 1024), (1000 - 1024) & 0xFFF,
+               "right of the camera");
 }
 
 static void test_turning(void) {
@@ -76,15 +86,6 @@ static void test_turning(void) {
                (100 - RASCAL_TURN_STEP) & 0xFFF, "turns the short way across 0");
 }
 
-static void test_facing(void) {
-    expect_int(rascal_facing_scale(0), 32767, "facing target");
-    expect_int(rascal_facing_scale(RASCAL_FACE_FULL), 32767, "edge of full");
-    expect_int(rascal_facing_scale(RASCAL_FACE_NONE), 0, "edge of none");
-    expect_int(rascal_facing_scale(2048), 0, "facing away");
-    expect_near(rascal_facing_scale((RASCAL_FACE_FULL + RASCAL_FACE_NONE) / 2),
-                16383, 1, "half way");
-}
-
 static void test_game_stick_y(void) {
     expect_int(rascal_game_stick_y(0), 0, "no strength, no stick");
     expect_int(rascal_game_stick_y(32767), 0x7FFF, "full strength");
@@ -95,38 +96,46 @@ static void test_game_stick_y(void) {
 }
 
 static void test_move_step(void) {
-    RascalMoveIn in = {0, 0, 1452, 3410};
+    RascalMoveIn in = {0, 0, 0, 3410, RASCAL_TURN_STEP};
     RascalMoveOut out;
 
     rascal_move_step(&in, &out);
     expect_int(out.active, 0, "centred stick is inactive");
     expect_int(out.yaw, 3410, "centred stick keeps yaw");
 
-    /* Already facing the target: walk at the stick's strength at once. */
-    in.stick_x = 0;
+    /* Already facing the target: no turn, walk at the stick's strength. */
     in.stick_y = 16384;
-    in.yaw = rascal_target_yaw(in.camera_yaw, 0);
+    in.view_yaw = 3410;
     rascal_move_step(&in, &out);
-    expect_int(out.active && out.forward, 1, "walks when facing");
+    expect_int(out.active, 1, "pushed stick is active");
+    expect_int(out.turned, 0, "no turn when facing");
     expect_near(game_strength(out.stick_y), 16384, 2, "walk strength");
 
-    /* Full reversal: turn on the spot, walk only once nearly facing. */
+    /* Full reversal: keep walking at full strength while turning, at most
+     * RASCAL_TURN_STEP per update, so speed carries through the turn. */
     in.stick_y = 32767;
-    in.yaw = (rascal_target_yaw(in.camera_yaw, 0) + 2048) & 0xFFF;
-    int first_walk = -1;
-    for (int update = 1; update <= 12 && first_walk < 0; update++) {
+    in.yaw = (in.view_yaw + 2048) & 0xFFF;
+    rascal_move_step(&in, &out);
+    expect_int(out.turned, -RASCAL_TURN_STEP, "reversal turn is capped");
+    expect_int(out.stick_y, 0x7FFF, "reversal keeps full strength");
+    int updates = 0;
+    while (rascal_angle_diff(in.yaw, in.view_yaw) != 0 && updates < 20) {
         rascal_move_step(&in, &out);
         in.yaw = out.yaw;
-        if (out.forward)
-            first_walk = update;
+        updates++;
     }
-    /* 0x800 at 0x100 per update: still >= 0x400 away after 4 updates. */
-    expect_int(first_walk, 5, "reversal walks on update 5");
-    expect_int(rascal_angle_diff(in.yaw, rascal_target_yaw(in.camera_yaw, 0)),
-               -0x300, "reversal still turning while it starts to walk");
+    expect_int(updates, 2048 / RASCAL_TURN_STEP, "half turn takes 8 updates");
+
+    /* The D-pad turns more slowly, but keeps full strength meanwhile. */
+    in.turn_step = RASCAL_DPAD_TURN_STEP;
+    in.yaw = (in.view_yaw + 1024) & 0xFFF;
+    rascal_move_step(&in, &out);
+    expect_int(out.turned, -RASCAL_DPAD_TURN_STEP, "D-pad turn is slower");
+    expect_int(out.stick_y, 0x7FFF, "D-pad keeps full strength");
 
     /* Stick and D-pad give the same heading and strength. */
-    RascalMoveIn stick = {23170, 23170, 0, 0}, dpad = {32767, 32767, 0, 0};
+    RascalMoveIn stick = {23170, 23170, 0, 0, RASCAL_TURN_STEP},
+                 dpad = {32767, 32767, 0, 0, RASCAL_TURN_STEP};
     RascalMoveOut a, b;
     rascal_move_step(&stick, &a);
     rascal_move_step(&dpad, &b);
@@ -134,21 +143,79 @@ static void test_move_step(void) {
     expect_near(a.stick_y, b.stick_y, 2, "stick and D-pad strength");
 }
 
+static void test_rotate_velocity(void) {
+    /* Rotating Rascal's forward vector by a yaw change gives the forward
+     * vector of the new yaw: forward(yaw) = 1000 * (-sin, cos). */
+    int16_t x = 0, z = 1000; /* forward of yaw 0 */
+    rascal_rotate_velocity(&x, &z, 1024);
+    expect_int(x, -1000, "quarter turn x");
+    expect_int(z, 0, "quarter turn z");
+    x = -707; z = 707; /* forward of yaw 512 */
+    rascal_rotate_velocity(&x, &z, -512);
+    expect_near(x, 0, 1, "back to yaw 0, x");
+    expect_near(z, 1000, 1, "back to yaw 0, z");
+    x = 300; z = -400;
+    rascal_rotate_velocity(&x, &z, 0);
+    expect_int(x * 1000 + z, 300 * 1000 - 400, "no turn leaves velocity");
+}
+
 static void test_camera(void) {
     expect_int(rascal_camera_turn(0x100, 0x80, 0x30), 0x100, "centred");
     expect_int(rascal_camera_turn(0x100, 0xFF, 0x30), 0x130, "full right");
     expect_int(rascal_camera_turn(0x100, 0x00, 0x30), 0xD0, "full left");
     expect_int(rascal_camera_turn(0xFF0, 0xFF, 0x30), 0x020, "wraps");
+
+    /* Heading 0 walks +Z, so the camera sits on -Z; heading 1024 walks -X,
+     * so it sits on +X. Repeated updates settle on that spot. */
+    int32_t cx = 0, cz = 0;
+    for (int i = 0; i < 100; i++)
+        rascal_camera_place(&cx, &cz, 500, 700, 0, RASCAL_CAMERA_NEAR);
+    expect_near(cx, 500, 2, "place: behind heading 0, x");
+    expect_near(cz, 700 - RASCAL_CAMERA_NEAR, 2, "place: behind heading 0, z");
+    for (int i = 0; i < 100; i++)
+        rascal_camera_place(&cx, &cz, 500, 700, 1024, RASCAL_CAMERA_NEAR);
+    expect_near(cx, 500 + RASCAL_CAMERA_NEAR, 2, "place: behind heading 1024, x");
+    expect_near(cz, 700, 2, "place: behind heading 1024, z");
+    cx = 0;
+    cz = 0;
+    rascal_camera_place(&cx, &cz, 0, 0, 0, RASCAL_CAMERA_NEAR);
+    expect_near(cz, -RASCAL_CAMERA_NEAR / RASCAL_CAMERA_EASE, 1,
+                "place: one update closes a share of the gap");
+    for (int i = 0; i < 100; i++)
+        rascal_camera_place(&cx, &cz, 500, 700, 512, RASCAL_CAMERA_FAR);
+    expect_int(rascal_heading_of(500 - cx, 700 - cz), 512,
+               "place: camera looks along the heading");
+
+    /* Live, standing (step 8): the game's camera sat at Y -11807. */
+    RascalCameraHeightIn h = {-3327, -127, 6887, 600};
+    expect_near(rascal_game_camera_y(&h), -11807, 10, "game camera height");
+    const int32_t above = h.player_y - rascal_game_camera_y(&h);
+    expect_near(h.player_y - rascal_camera_y(&h, RASCAL_CAMERA_FAR),
+                (long)above * RASCAL_CAMERA_FAR / RASCAL_GAME_CAMERA_DISTANCE, 1,
+                "height scales with distance");
+    expect_int(rascal_camera_y(&h, RASCAL_GAME_CAMERA_DISTANCE),
+               rascal_game_camera_y(&h), "game distance, game height");
+
+    expect_int(rascal_camera_swing(0x100, 0x100), 0x100, "swing: settled");
+    expect_int(rascal_camera_swing(0, 480), 480 / RASCAL_SWING_DIV,
+               "swing: a share of the gap");
+    expect_int(rascal_camera_swing(0, 2000), RASCAL_SWING_MAX,
+               "swing: capped");
+    expect_int(rascal_camera_swing(0, 3000), (-RASCAL_SWING_MAX) & 0xFFF,
+               "swing: the short way round");
+    expect_int(rascal_camera_swing(100, 103), 101, "swing: last units");
+    expect_int(rascal_camera_swing(103, 100), 102, "swing: last units back");
 }
 
 int main(void) {
     test_strength();
     test_angle();
+    test_heading_of();
     test_target_yaw();
     test_turning();
-    test_facing();
     test_game_stick_y();
     test_move_step();
+    test_rotate_velocity();
     test_camera();
     if (g_failures) {
         fprintf(stderr, "%d failure(s)\n", g_failures);

@@ -14,7 +14,7 @@ game_id = "SLUS-00542"
 [[feature]]
 id = "analog-controls"
 name = "Analog Controls"
-description = "The left stick and D-pad move Rascal relative to the camera, with variable speed on the stick. The right stick turns the camera; the normal camera follow returns shortly after release. Needs the controller in Analog mode."
+description = "The left stick and D-pad move Rascal relative to the camera, with variable speed on the stick. The camera keeps its angle as it follows Rascal; turn it with the right stick, or use L2/R2 to swing it to a set angle around him. Needs the controller in Analog mode."
 group = "Gameplay"
 default_enabled = false
 
@@ -41,24 +41,24 @@ label = "Fast"
 
 [[option]]
 feature = "analog-controls"
-id = "recenter-delay"
-label = "Re-centre delay"
-description = "How long the camera holds its angle after the right stick is released before the normal camera follow takes over again."
+id = "camera-distance"
+label = "Camera distance"
+description = "How far back and up the camera sits. Near is a little farther than the original game."
 group = "Gameplay"
 type = "choice"
-default = "1"
+default = "medium"
 
 [[option.choice]]
-value = "0.5"
-label = "0.5 seconds"
+value = "near"
+label = "Near"
 
 [[option.choice]]
-value = "1"
-label = "1 second"
+value = "medium"
+label = "Medium"
 
 [[option.choice]]
-value = "2"
-label = "2 seconds"
+value = "far"
+label = "Far"
 
 [[plugin]]
 feature = "analog-controls"
