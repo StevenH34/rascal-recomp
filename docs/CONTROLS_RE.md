@@ -65,6 +65,14 @@ when `0x8009B318 != 0`) it replays recorded input from `PAD.BIN` into
 - **`0x5x` analog joystick:** same stick handling, different button mapping.
 - **`0x8x` multitap:** reads the first controller behind the tap.
 
+**Failed reads (live).** When libtap's status byte (`0x801BFD78`, byte 0) is
+0xFF, `PadReadPort1` returns 0 and does not touch the stick values, which
+keep whatever was there before; after more than five failures in a row it
+sets `0x8009AA74 = 3` ("no controller"). With a gamepad through the
+runtime, about a third of reads failed during play testing, so code that
+rewrites the stick values must not read its own writes back on those
+frames.
+
 `StickCalibrate` (`0x8002B280`) recentres and rescales the stick values. The
 centre is at `0x8009AA80` / `0x8009AA84`, and the per-direction ranges at
 `0x8009AA88`-`0x8009AA94`. Live, these hold the identity: centre 0, ranges
@@ -133,6 +141,14 @@ deadzone. Over 0.8 s, full forward covered 12178 units and a 37% push covered
 1416. The deadzone is `0x8009B3A0` / `0x8009B3A4` = `0x2BC0`, about 34% of
 travel per axis; the magnitude uses `SquareRoot0` (`0x8007992C`).
 
+**Velocity and speed (live).** World velocity is int16 at `0x800C1668` (X),
+`0x800C166A` (Y) and `0x800C166C` (Z). Each update the game turns it into
+Rascal's own frame, accelerates and caps it there, and turns it back; so a
+yaw change alone leaves the velocity pointing the old way and the game
+brakes it. Forward speed in his frame is stored at `0x8009B414` (int16):
+it rises by about 14 per update from rest to the cap of 600 × stick
+strength, about 0.75 s at full deflection.
+
 The mode 0 heading formula, checked live against the game's own output at
 `0x8009AEE4`: `heading = (dir_offset - camera_yaw) & 0xFFF`. The offsets are
 up 0, up-left 0x200, left 0x4C8, down-left 0x600, mirrored for the right.
@@ -170,7 +186,10 @@ The easing in step 1 is stored by `0x80049424`, `sh v0, 0x908(gp)` (word
 on a new R2 press and subtracts 1 on a new L2 press. The offset then eases to
 the new preset over about a second. An earlier note said no button turns the
 camera; that test was in a room where the effect is small (below). Holding
-L2 also sets `0x8009AF18 = 600` in `CameraUpdate`.
+L2 also sets `0x8009AF18 = 600` in `CameraUpdate`. From preset 0, L2
+gives -1, not 5: the code takes `(preset - 1) % 6` with C's signed
+remainder. -1 falls into the "otherwise 0" case, so the first L2 press
+from straight behind does nothing visible.
 
 **Camera zones.** `CameraUpdate` pulls the camera position toward fixed
 points from two lists, at `0x8012750C` and `0x80127500`. In the room of the
@@ -181,6 +200,30 @@ camera position at `0x800CEFA0` did not move. Changing the offset only orbits
 the camera where no zone holds it. World 2 level 0 has neither list set, so
 the camera orbits freely there.
 
+**Placement (from the decompile, checked live).**
+
+| What | Where | Notes |
+|---|---|---|
+| Follow distance | `0x8009AF9C` | At least 12,000; eases 1/16 per frame toward `0x8009B050`, less 600 for each wall hit counted in `0x8009B1F8` past 0x50. About 10,650 along the ground while Rascal stands. |
+| Standing lift | `0x8009AF18` | `600 - speed`, clamped at 0; 600 while L2 is held. Brings the camera 2 × this closer and 8 × this higher. |
+| Height lift | `0x8009B074` | `0x8009B114 × distance / 0x8009B050`, or `distance × 0x5DC / 0x8009B050` while L2 is held. Moves with the distance, so with walls too. |
+| Ground reference | `0x8009B418` | Set in `PlayerMoveUpdate`: Rascal's Y + 0xC80 on the ground, held within a band while he is in the air. |
+| Position easing | `0x8009B14C` / 1024 per frame | 0x40-0xC0: about 19% standing, 6% moving, so a running Rascal can get under the camera. |
+
+The camera's target height is
+`ground_ref - lift - 8 × standing + (player_y - ground_ref + 0xC80) / 2`
+(Y is down), which matched the live camera to within 7 units: only half of
+Rascal's height above the ground reaches the camera.
+
+Order inside `CameraUpdate` each frame: camera zones pull the position;
+the position eases toward the target (last store `0x8004A88C`); the camera
+is aimed and the view built; then a loop over nearby wall triangles pushes
+`0x800CEFA0`/`0x800CEFA8` away from walls and counts hits in `0x8009B1F8`.
+That push lands after the view, so the next frame starts from a position
+the view was not built for. `0x8004A890` (`8FA201B0`) is the first
+instruction after the position is final; `0x8004AF7C` (`8F830800`) the
+first after the wall loop.
+
 **Direction.** Camera yaw runs the opposite way to Rascal's (the "walk away
 from the camera" heading is `-camera_yaw`). Raising `0x8009B300` raises the
 camera yaw and turns the view to the right (live, with screenshots).
@@ -189,29 +232,24 @@ camera yaw and turns the view to the right (live, with screenshots).
 up to 7 short of the preset (for example at 0xFF9 for preset 0). This is
 stock behaviour.
 
-## Implications for the mod plan
+## Implications for the mod (as built)
 
-- Presenting a DualShock (`[controller] default_mode = "analog"`) turns on
-  native variable-speed, D-pad-mirrored movement with no mod code.
-- Normal movement is tank controls (mode 1), and mode 0 cannot be reused.
-  Plan: on each `PlayerMoveUpdate` call, at the instruction hook
-  `0x8002D918`, turn the yaw at `0x800C1672` toward
-  `(-camera_yaw - stick_angle) & 0xFFF` at a turn rate. Then give the game
-  "forward" with the stick's distance from centre: direction bits of
-  `0x8009B2FC` set to up only, stick X 0 and stick Y the strength. The game
-  keeps its own speed, acceleration and animations.
-- Leave the attract demo alone: skip while `0x8009B318 != 0`.
-- Right-stick camera: an instruction hook on the easing store `0x80049424`
-  can replace `v0`. While the stick is held, store the previous offset plus
-  the stick's turn instead of the eased value, so the easing does not fight
-  it. On release, the game's easing returns the camera to the L2/R2 preset.
-  Indoors, camera zones limit how far this moves the camera.
-- The 34% per-axis deadzone is a square, not a radial one, and it is large.
-  Ape-style radial shaping would need either `anti_deadzone` tuning or
-  patching `0x8009B3A0` / `0x8009B3A4`.
-- To use the right stick for the camera, the game must never pick it for
-  movement. With `0x8009AA7C = 0` it already doesn't.
-- L3/R3 are not read anywhere in `PadReadPort1`, so they already do nothing.
+The current design is in [ANALOG_CONTROLS_PLAN.md](ANALOG_CONTROLS_PLAN.md).
+In short:
+
+- Presenting a DualShock (`[controller] default_mode = "analog"`) gives
+  native variable-speed, D-pad-mirrored input with no mod code.
+- Mode 1 is steered rather than replaced: at `0x8002D918` the mod turns
+  the yaw and the velocity, then hands the game "up" at the stick's
+  strength, so the game keeps its own speed caps and animations.
+- The game's square 34% deadzone is bypassed by offsetting stick Y past
+  `0x2BC0`; the runtime's radial host deadzone is the only one.
+- The camera is the mod's: it holds the heading at `0x80049424`, places
+  the camera at `0x8004A890` and undoes the wall push at `0x8004AF7C`.
+  Rooms with camera zones keep the game's placement.
+- On failed pad reads the mod reuses the last real stick reading.
+- The game never reads L3 or R3; the mod uses R3. With `0x8009AA7C = 0`
+  the right stick is never used for movement.
 
 ## Debugging notes
 
@@ -228,3 +266,12 @@ stock behaviour.
   open, `set_input` with `layer="host"` drives it: D-pad left (`0xFF7F`)
   steps one snapshot back, Cross (`0xBFFF`) accepts. `rewind_status` reports
   whether it is open.
+- **Gamepad in the debug build.** With `--no-launcher` and no
+  `settings.toml`, Player 1 is the keyboard: `main.cpp` only defaults it to
+  the first gamepad `#if defined(PSX_DEBUG_TOOLS)`, and the build never
+  defines that macro. Put `[controller] p1_device = "gamepad"` and
+  `p1_mode = "analog"` in `build-debug/settings.toml`.
+- **Mod state.** `{"cmd":"mod_cmd","name":"rascal.state"}` reports the
+  analog-controls mod's camera heading, swing target, preset, stored offset
+  and distance. `pad_status` lists sticks as left X, left Y, right X,
+  right Y.
