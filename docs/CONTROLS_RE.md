@@ -43,8 +43,11 @@ their wrappers; they are unused library code.
 
 `StickCalibrate` (`0x8002B280`) recentres and rescales the stick values. The
 centre is at `0x8009AA80` / `0x8009AA84`, and the per-direction ranges at
-`0x8009AA88`-`0x8009AA94`. Its only caller is `FUN_8001AB08`, which is
-probably a calibration screen.
+`0x8009AA88`-`0x8009AA94`. Live, these hold the identity: centre 0, ranges
+±0x8000. Only `StickCalibrate` reads them and nothing in the EXE writes them,
+so it is a no-op and the game has no calibration screen. Its only caller is
+`AuxScreenFrame` (`0x8001AB08`), a non-gameplay screen loop, so gameplay
+never runs it. Live gameplay stick values matched the raw formula exactly.
 
 ## Movement
 
@@ -64,14 +67,19 @@ Player state (live):
 | What | Where |
 |---|---|
 | Position X, Y, Z (int32) | `0x800C1648`, `0x800C164C`, `0x800C1650`. The previous frame's copy is at `0x800C1658`. |
-| Angles (int16 each, 4096 per turn) | `0x800C1670` pitch?, **`0x800C1672` yaw**. Transform matrix at `0x800C16A0`. |
+| Angles (int16 each, 4096 per turn) | `0x800C1670` pitch?, **`0x800C1672` yaw**. The game does not overwrite yaw on its own; writing it turns Rascal (live). The transform matrix at `0x800C16A0` is rebuilt from the angles. |
 | Input word the game acts on | `0x8009B2FC`, using PS1 button bits, active high |
 | Analog allowed only when | `0x8009AE6E != 0`, `0x8009B2D0 == 0` and `0x8009B318 == 0` |
+
+**Forward direction (live):** forward = (-sin(yaw), cos(yaw)) in X/Z. Yaw 0
+walks toward +Z, 1024 toward -X, 2048 toward -Z, 3072 toward +X, and 512
+diagonally toward -X/+Z. Increasing yaw turns from +Z toward -X. Y (the second
+coordinate) is vertical and barely changed on flat floor.
 
 Analog behaviour (live): speed scales with stick travel past the per-axis
 deadzone. Over 0.8 s, full forward covered 12178 units and a 37% push covered
 1416. The deadzone is `0x8009B3A0` / `0x8009B3A4` = `0x2BC0`, about 34% of
-travel per axis; the magnitude uses `FUN_8007992C` (integer square root).
+travel per axis; the magnitude uses `SquareRoot0` (`0x8007992C`).
 
 The mode 0 heading formula, checked live against the game's own output at
 `0x8009AEE4`: `heading = (dir_offset - camera_yaw) & 0xFFF`. The offsets are
@@ -98,8 +106,8 @@ Each frame:
 2. The camera position moves around Rascal toward
    `-(player_yaw + 0x8009B300)`, i.e. behind him plus the offset, at the
    follow rate.
-3. Yaw and pitch are set to look at Rascal, using `FUN_8007AE88`
-   (`ratan2`). Yaw changes by at most 0x30 per frame and pitch by at most
+3. Yaw and pitch are set to look at Rascal, using `ratan2`
+   (`0x8007AE88`). Yaw changes by at most 0x30 per frame and pitch by at most
    0x60.
 
 No button rotates the camera in the original game: L1, L2, R1, R2 and Select

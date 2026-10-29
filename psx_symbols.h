@@ -8,11 +8,19 @@
 #define PSX_FN_GameMain 0x80019338u
 #define func_80019338 GameMain  /* alias */
 
+/* guessed: Per-frame draw + PadUpdate + StickCalibrate for a non-gameplay screen; D-pad scrolls an image; reached from callback 0x80018E40 */
+#define PSX_FN_AuxScreenFrame 0x8001AB08u
+#define func_8001AB08 AuxScreenFrame  /* alias */
+
 /* confirmed: Decodes port 1 TAP buffer 0x801BFD78; DualShock -> stick X/Y at 0x8009B0A4/B0B0 (live-verified) */
 #define PSX_FN_PadReadPort1 0x80029AF8u
 #define func_80029AF8 PadReadPort1  /* alias */
 
-/* guessed: Recentres/rescales stick X/Y from calibration at 0x8009AA80..AA94; only caller FUN_8001AB08 */
+/* confirmed: Per-frame pad poll: PadReadPort1 -> 0x8009B2FC (previous at 0x8009AE64); also replays demo input from PAD.BIN */
+#define PSX_FN_PadUpdate 0x8002A184u
+#define func_8002A184 PadUpdate  /* alias */
+
+/* confirmed: Stick recentre/rescale from 0x8009AA80..AA94; values are identity and nothing in the EXE writes them, so a no-op */
 #define PSX_FN_StickCalibrate 0x8002B280u
 #define func_8002B280 StickCalibrate  /* alias */
 
@@ -31,6 +39,14 @@
 /* guessed: SYSTEM.CNF / EXE entry PC (probe seed) */
 #define PSX_FN_BootEntry 0x80078E58u
 #define func_80078E58 BootEntry  /* alias */
+
+/* confirmed: libgte SquareRoot0: GTE LZCS + table at 0x80093E10 */
+#define PSX_FN_SquareRoot0 0x8007992Cu
+#define func_8007992C SquareRoot0  /* alias */
+
+/* confirmed: libgte ratan2(y, x) -> 4096-per-turn angle */
+#define PSX_FN_ratan2 0x8007AE88u
+#define func_8007AE88 ratan2  /* alias */
 
 /* confirmed: Sony libtap 3.0 InitTAP(buf1, len1, buf2, len2); prints 'PS-X Control TAP Driver' */
 #define PSX_FN_InitTap 0x80090228u

@@ -28,8 +28,8 @@ note = "Decodes port 1 TAP buffer 0x801BFD78; DualShock -> stick X/Y at 0x8009B0
 pc = 0x8002B280
 name = "StickCalibrate"
 emit = false
-status = "guessed"
-note = "Recentres/rescales stick X/Y from calibration at 0x8009AA80..AA94; only caller FUN_8001AB08"
+status = "confirmed"
+note = "Stick recentre/rescale from 0x8009AA80..AA94; values are identity and nothing in the EXE writes them, so a no-op"
 
 [[func]]
 pc = 0x8002D820
@@ -65,3 +65,31 @@ name = "LevelSetupMoveMode"
 emit = false
 status = "guessed"
 note = "Level setup; picks movement mode 0x8009AABC (1 tank default, 2 for some levels)"
+
+[[func]]
+pc = 0x8001AB08
+name = "AuxScreenFrame"
+emit = false
+status = "guessed"
+note = "Per-frame draw + PadUpdate + StickCalibrate for a non-gameplay screen; D-pad scrolls an image; reached from callback 0x80018E40"
+
+[[func]]
+pc = 0x8002A184
+name = "PadUpdate"
+emit = false
+status = "confirmed"
+note = "Per-frame pad poll: PadReadPort1 -> 0x8009B2FC (previous at 0x8009AE64); also replays demo input from PAD.BIN"
+
+[[func]]
+pc = 0x8007992C
+name = "SquareRoot0"
+emit = false
+status = "confirmed"
+note = "libgte SquareRoot0: GTE LZCS + table at 0x80093E10"
+
+[[func]]
+pc = 0x8007AE88
+name = "ratan2"
+emit = false
+status = "confirmed"
+note = "libgte ratan2(y, x) -> 4096-per-turn angle"
