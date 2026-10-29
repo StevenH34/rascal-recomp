@@ -31,7 +31,7 @@ bumped before then.
 | 0. Agree the target | Done |
 | 1. Map the game code | Done |
 | 2. Input-only first mod | Dropped |
-| 3. Analog movement and camera | **In progress: design settled** |
+| 3. Analog movement and camera | **In progress: scaffolding done** |
 | 4. Package | Not started |
 | 5. Test | Not started |
 
@@ -61,7 +61,8 @@ Phase 4.
 | Step | Result | Commit |
 |---|---|---|
 | 1. Check the hook points live | Frame order traced, tank-mode input source found, camera store located. See "Frame order", "How mode 1 reads input" and "Camera" in [CONTROLS_RE.md](CONTROLS_RE.md). | `7c73d6d` |
-| 2. Settle the design | Hooks, deadzone, options, gating and save-state handling decided; see "Design decisions" below. | |
+| 2. Settle the design | Hooks, deadzone, options, gating and save-state handling decided; see "Design decisions" below. | `d1ba751` |
+| 3. Scaffolding | Both hook sites in `game.toml`, plugin skeleton `src/mods/rascal_analog_controls_plugin.c` in the build, package manifest with the two options. Live in `build-debug` with the feature on: both hooks fired once per frame (130 calls over 129 frames). | |
 
 Starting points, updated by step 1:
 
@@ -189,9 +190,9 @@ with the mod off still loads with it on.
 - `game.toml`: `[controller] default_mode = "analog"` (and probably
   `lock_mode`), so the game always sees a DualShock.
 - Mod package `mods/preloaded/packages/rascal.enhancement.analog-controls/1.0.0/manifest.toml`:
-  targets the disc's SHA-256, off by default.
-- Plugin source in `src/mods/`, added to the build with a
-  `file(GLOB ... src/mods/*.c)` passed as `EXTRAS_SOURCES`, as Ape Escape does.
+  already in place from Phase 3 step 3, off by default. Pin its target to
+  the disc's SHA-256 (it matches on game id only for now).
+- Plugin source in `src/mods/` is already in the build (Phase 3 step 3).
 - README: list the mod under "Modern enhancements" and update the
   controllers row.
 

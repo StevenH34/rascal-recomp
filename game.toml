@@ -33,6 +33,10 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
+# Analog-controls mod hooks (src/mods/rascal_analog_controls_plugin.c):
+# 0x8002D918 = first movement-mode read in PlayerMoveUpdate,
+# 0x80049424 = CameraUpdate's store of the eased camera offset.
+mod_instruction_sites = ["0x8002D918", "0x80049424"]
 
 [runtime]
 window_title = "Rascal Recompiled"

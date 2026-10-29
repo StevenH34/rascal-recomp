@@ -35,7 +35,14 @@ if(NOT IS_DIRECTORY "${PSX_PRELOADED_MODS}")
     set(PSX_PRELOADED_MODS "NONE")
 endif()
 
+# Trusted mod plugins, selected by the packages in mods/preloaded.
+file(GLOB RASCAL_MOD_PLUGIN_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mods/*.c")
+
 psxrecomp_add_game_runtime(psx-runtime
+    # Keep EXTRAS_SOURCES ahead of the wrapper's own multi-value keywords
+    # (CODEGEN_SETUP_SOURCES etc.), which would otherwise swallow it.
+    EXTRAS_SOURCES ${RASCAL_MOD_PLUGIN_SOURCES}
     PRELOADED_MODS_DIR "${PSX_PRELOADED_MODS}"
     # ENABLE_NETPLAY_IF_PRESENT
     # NETPLAY_LOBBY_URL ws://netplay.retcomm.net:8765
