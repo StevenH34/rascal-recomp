@@ -10,6 +10,7 @@ if(NOT EXISTS "${PSXRECOMP_ROOT}/runtime/runtime.cmake")
 endif()
 
 project(Rascal LANGUAGES C CXX)
+include(CTest)
 
 # --- Opt-in product surfaces (OFF by default in the framework) -------------
 # Scaffold prompts / flags fill these. Without recomp-ui, PSX_RECOMP_UI is OFF.
@@ -72,3 +73,17 @@ foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
             VERBATIM)
     endif()
 endforeach()
+
+if(BUILD_TESTING)
+    # Stick and heading maths of the analog-controls mod, without the game.
+    add_executable(rascal_stick_test
+        tests/test_rascal_stick.c
+        src/mods/rascal_stick.c
+    )
+    target_include_directories(rascal_stick_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/mods")
+    if(NOT MSVC)
+        target_link_libraries(rascal_stick_test PRIVATE m)
+    endif()
+    add_test(NAME rascal_stick_test COMMAND rascal_stick_test)
+endif()

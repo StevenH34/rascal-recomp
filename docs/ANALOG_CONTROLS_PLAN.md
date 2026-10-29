@@ -31,7 +31,7 @@ bumped before then.
 | 0. Agree the target | Done |
 | 1. Map the game code | Done |
 | 2. Input-only first mod | Dropped |
-| 3. Analog movement and camera | **In progress: scaffolding done** |
+| 3. Analog movement and camera | **In progress: stick maths done** |
 | 4. Package | Not started |
 | 5. Test | Not started |
 
@@ -62,7 +62,8 @@ Phase 4.
 |---|---|---|
 | 1. Check the hook points live | Frame order traced, tank-mode input source found, camera store located. See "Frame order", "How mode 1 reads input" and "Camera" in [CONTROLS_RE.md](CONTROLS_RE.md). | `7c73d6d` |
 | 2. Settle the design | Hooks, deadzone, options, gating and save-state handling decided; see "Design decisions" below. | `d1ba751` |
-| 3. Scaffolding | Both hook sites in `game.toml`, plugin skeleton `src/mods/rascal_analog_controls_plugin.c` in the build, package manifest with the two options. Live in `build-debug` with the feature on: both hooks fired once per frame (130 calls over 129 frames). | |
+| 3. Scaffolding | Both hook sites in `game.toml`, plugin skeleton `src/mods/rascal_analog_controls_plugin.c` in the build, package manifest with the two options. Live in `build-debug` with the feature on: both hooks fired once per frame (130 calls over 129 frames). | `9faf465` |
+| 4. Stick maths | `src/mods/rascal_stick.c`: stick strength and angle, target yaw, capped shortest turn, facing window, game stick Y, camera turn. `tests/test_rascal_stick.c` (CTest `rascal_stick_test`) checks them against the game's deadzone maths and mode 0's measured headings; passes. | |
 
 Starting points, updated by step 1:
 
@@ -198,8 +199,8 @@ with the mod off still loads with it on.
 
 ## Phase 5: Test
 
-- A unit test for the stick-to-heading and stick-to-speed maths, like Ape
-  Escape's `tests/test_stick_response.c`.
+- The unit test for the stick-to-heading and stick-to-speed maths,
+  `rascal_stick_test`, exists from Phase 3 step 4; it must still pass.
 - In game:
   - Straight and diagonal speed match.
   - The stick and D-pad move Rascal the same way.
