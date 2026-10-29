@@ -14,10 +14,18 @@
  */
 
 /* Most the mod turns Rascal per update with the stick. The game's own tank
- * turn is 0x20. The D-pad jumps between 8 directions, so it turns more
- * slowly to give curves instead of snaps. */
+ * turn is 0x20. The D-pad jumps between 8 directions, so for changes up to
+ * RASCAL_DPAD_CURVE it turns more slowly, giving curves instead of snaps;
+ * bigger changes such as a reversal turn at the stick's rate. */
 #define RASCAL_TURN_STEP 0x100
 #define RASCAL_DPAD_TURN_STEP 0x40
+#define RASCAL_DPAD_CURVE 0x400
+/* Extra forward speed per update at full deflection while Rascal builds up
+ * speed. The game's own acceleration is about 14, which takes about 0.75 s
+ * to reach full speed; this halves that. */
+#define RASCAL_START_PUSH 14
+/* Rascal's top forward speed (0x8009B414 at full deflection). */
+#define RASCAL_TOP_SPEED 600
 /* The game's per-axis stick deadzone (0x8009B3A0 / 0x8009B3A4). */
 #define RASCAL_GAME_DEADZONE 0x2BC0
 #define RASCAL_STRENGTH_MAX 32767
@@ -30,6 +38,10 @@
 #define RASCAL_CAMERA_MEDIUM 22000
 #define RASCAL_CAMERA_FAR 28000
 #define RASCAL_CAMERA_EASE 4
+/* Camera height per unit of distance: the game's standing view on flat
+ * ground, 8,487 up at 12,000 back (about 35 degrees down). */
+#define RASCAL_CAMERA_RISE_NUM 8487
+#define RASCAL_CAMERA_RISE_DEN 12000
 /* Camera swing to an L2/R2 preset: the share of the gap closed per update,
  * as 1/RASCAL_SWING_DIV (the game's own preset easing is 1/8), but never more
  * than RASCAL_SWING_MAX. */
@@ -58,6 +70,10 @@ int rascal_turn_toward(int yaw, int target, int max_step);
 /* Stick Y to hand the game so its deadzone maths yields `strength`. */
 int32_t rascal_game_stick_y(int strength);
 
+/* Add `amount` to world velocity (x, z) along Rascal's forward direction
+ * at `yaw`. */
+void rascal_push_forward(int16_t *x, int16_t *z, int yaw, int amount);
+
 /* Rotate world velocity (x, z) by `delta`, the way a yaw change of `delta`
  * turns Rascal's forward direction. */
 void rascal_rotate_velocity(int16_t *x, int16_t *z, int delta);
@@ -67,7 +83,7 @@ typedef struct RascalMoveIn {
     int32_t stick_x, stick_y; /* the game's processed stick */
     int view_yaw;             /* yaw from the camera toward Rascal */
     int yaw;                  /* Rascal's yaw, 0x800C1672 */
-    int turn_step;            /* most to turn this update */
+    int dpad;                 /* nonzero: the D-pad is steering */
 } RascalMoveIn;
 
 typedef struct RascalMoveOut {
@@ -75,7 +91,12 @@ typedef struct RascalMoveOut {
     int yaw;         /* new yaw, 12-bit */
     int turned;      /* signed yaw change this update */
     int32_t stick_y; /* stick Y for the game; stick X is always 0 */
+    int strength;    /* Q15 stick strength */
 } RascalMoveOut;
+
+/* Forward push for this update while Rascal builds up speed: 0 once his
+ * forward speed `speed` reaches the top speed for `strength`. */
+int rascal_start_push(int speed, int strength);
 
 void rascal_move_step(const RascalMoveIn *in, RascalMoveOut *out);
 
@@ -88,20 +109,11 @@ int rascal_camera_swing(int heading, int target);
 void rascal_camera_place(int32_t *x, int32_t *z, int32_t px, int32_t pz,
                          int heading, int distance);
 
-/* Inputs to the game's camera height (CameraUpdate). Y is down. */
-typedef struct RascalCameraHeightIn {
-    int32_t player_y;   /* 0x800C164C */
-    int32_t ground_ref; /* 0x8009B418, the game's smoothed ground level */
-    int32_t lift;       /* 0x8009B074 */
-    int32_t standing;   /* 0x8009AF18, up to 600 while Rascal stands */
-} RascalCameraHeightIn;
-
-/* The camera Y the game aims for. */
-int32_t rascal_game_camera_y(const RascalCameraHeightIn *in);
-
-/* Camera Y for `distance`: the game's height above Rascal scaled with the
- * distance, so the camera looks down at the same angle from farther away. */
-int32_t rascal_camera_y(const RascalCameraHeightIn *in, int distance);
+/* Camera Y (down is positive) for Rascal at `player_y` with the game's
+ * smoothed ground reference `ground_ref` (0x8009B418), `distance` back.
+ * Like the game's camera, only half of his height above the ground counts,
+ * so jumps barely move it. */
+int32_t rascal_camera_y(int32_t player_y, int32_t ground_ref, int distance);
 
 /* Camera heading after one update of right stick X `rx` (0..255, 0x80
  * centred) at `speed` per update at full deflection. */

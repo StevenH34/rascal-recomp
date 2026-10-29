@@ -29,6 +29,11 @@
 #define RASCAL_PLACE_HOOK_PC 0x8004A890u
 #define RASCAL_PLACE_HOOK_WORD 0x8FA201B0u
 
+/* CameraUpdate: lw v1, 0x800(gp) -- first instruction after the loop that
+ * pushes the camera away from nearby walls, after the view is built. */
+#define RASCAL_UNPUSH_HOOK_PC 0x8004AF7Cu
+#define RASCAL_UNPUSH_HOOK_WORD 0x8F830800u
+
 /* Game state (docs/CONTROLS_RE.md). */
 #define RASCAL_MOVE_MODE 0x8009AABCu     /* word; 1 = tank controls */
 #define RASCAL_ANALOG_FLAG 0x8009AE6Eu   /* half; set by PadReadPort1 */
@@ -49,9 +54,11 @@
 #define RASCAL_CAMERA_Z 0x800CEFA8u      /* word */
 #define RASCAL_CAMERA_ZONE 0x8009AFE4u   /* word; > 0 while a zone holds it */
 #define RASCAL_GROUND_REF 0x8009B418u    /* word; smoothed ground level */
-#define RASCAL_CAMERA_LIFT 0x8009B074u   /* word */
-#define RASCAL_STANDING 0x8009AF18u      /* word; up to 600 while standing */
 #define RASCAL_PAD_BUTTONS 0x801BFD7Au   /* byte; active low, D-pad 0xF0 */
+#define RASCAL_PAD_R3 0x04u              /* in RASCAL_PAD_BUTTONS */
+#define RASCAL_PAD_BUTTONS_HI 0x801BFD7Bu /* byte; active low */
+#define RASCAL_PAD_R2 0x02u              /* in RASCAL_PAD_BUTTONS_HI */
+#define RASCAL_FORWARD_SPEED 0x8009B414u /* half; last update's speed */
 #define RASCAL_CAMERA_OFFSET 0x8009B300u /* half; 12-bit, behind Rascal = 0 */
 #define RASCAL_CAMERA_PRESET 0x8009B362u /* half; stepped by L2/R2 */
 #define RASCAL_PAD_ID 0x801BFD79u        /* byte; port 1 controller id */
@@ -129,9 +136,7 @@ static void rascal_move_hook(struct CPUState* cpu, uint32_t address) {
     in.yaw = (int16_t)psx_mod_read_half(RASCAL_PLAYER_YAW);
     /* The game folds a held D-pad into the stick; the raw pad tells them
      * apart. */
-    in.turn_step = (psx_mod_read_byte(RASCAL_PAD_BUTTONS) & 0xF0u) != 0xF0u
-                       ? RASCAL_DPAD_TURN_STEP
-                       : RASCAL_TURN_STEP;
+    in.dpad = (psx_mod_read_byte(RASCAL_PAD_BUTTONS) & 0xF0u) != 0xF0u;
     rascal_move_step(&in, &out);
     if (!out.active)
         return;
@@ -150,6 +155,12 @@ static void rascal_move_hook(struct CPUState* cpu, uint32_t address) {
     int16_t vx = (int16_t)psx_mod_read_half(RASCAL_PLAYER_VX);
     int16_t vz = (int16_t)psx_mod_read_half(RASCAL_PLAYER_VZ);
     rascal_rotate_velocity(&vx, &vz, out.turned);
+    /* Help the game's gradual build-up to full speed along; it still caps
+     * the speed. */
+    rascal_push_forward(
+        &vx, &vz, out.yaw,
+        rascal_start_push((int16_t)psx_mod_read_half(RASCAL_FORWARD_SPEED),
+                          out.strength));
     psx_mod_write_half(RASCAL_PLAYER_VX, (uint16_t)vx);
     psx_mod_write_half(RASCAL_PLAYER_VZ, (uint16_t)vz);
     psx_mod_counter_add("rascal.analog.steered", 1);
@@ -157,7 +168,8 @@ static void rascal_move_hook(struct CPUState* cpu, uint32_t address) {
 
 /* Options, read once at activation. */
 static int g_camera_speed = 0x30;   /* heading per update at full deflection */
-static int g_camera_distance = RASCAL_CAMERA_MEDIUM;
+static int g_camera_distance = RASCAL_CAMERA_MEDIUM; /* R3 cycles it */
+static int g_r3_down, g_r2_down;
 
 static void rascal_reset_camera(void) {
     g_heading = -1;
@@ -214,6 +226,28 @@ static void rascal_camera_hook(struct CPUState* cpu, uint32_t address) {
         g_swing_to = (yaw + rascal_preset_offset(preset)) & 0xFFF;
     g_last_preset = preset;
 
+    /* R2 swings the camera straight behind Rascal. The game has already
+     * stepped its preset for the press; put it back to behind. */
+    const int r2_down =
+        (psx_mod_read_byte(RASCAL_PAD_BUTTONS_HI) & RASCAL_PAD_R2) == 0;
+    if (r2_down && !g_r2_down) {
+        psx_mod_write_half(RASCAL_CAMERA_PRESET, 0);
+        g_last_preset = 0;
+        g_swing_to = yaw;
+    }
+    g_r2_down = r2_down;
+
+    /* R3 (unused by the game) steps the camera distance. */
+    const int r3_down =
+        (psx_mod_read_byte(RASCAL_PAD_BUTTONS) & RASCAL_PAD_R3) == 0;
+    if (r3_down && !g_r3_down)
+        g_camera_distance = g_camera_distance == RASCAL_CAMERA_NEAR
+                                ? RASCAL_CAMERA_MEDIUM
+                            : g_camera_distance == RASCAL_CAMERA_MEDIUM
+                                ? RASCAL_CAMERA_FAR
+                                : RASCAL_CAMERA_NEAR;
+    g_r3_down = r3_down;
+
     const int rx = (psx_mod_read_byte(RASCAL_PAD_ID) & 0xF0u) ==
                            RASCAL_PAD_ID_DUALSHOCK
                        ? psx_mod_read_byte(RASCAL_PAD_RX)
@@ -250,15 +284,27 @@ static void rascal_place_hook(struct CPUState* cpu, uint32_t address) {
                         (int32_t)psx_mod_read_word(RASCAL_PLAYER_X),
                         (int32_t)psx_mod_read_word(RASCAL_PLAYER_Z), g_heading,
                         g_camera_distance);
-    RascalCameraHeightIn h;
-    h.player_y = (int32_t)psx_mod_read_word(RASCAL_PLAYER_Y);
-    h.ground_ref = (int32_t)psx_mod_read_word(RASCAL_GROUND_REF);
-    h.lift = (int32_t)psx_mod_read_word(RASCAL_CAMERA_LIFT);
-    h.standing = (int32_t)psx_mod_read_word(RASCAL_STANDING);
-    g_place_y += (rascal_camera_y(&h, g_camera_distance) - g_place_y) /
-                 RASCAL_CAMERA_EASE;
+    /* A fixed angle down, not the game's: its camera dips as Rascal starts
+     * running and lifts with its own distance, which this placement changes. */
+    const int32_t ty = rascal_camera_y(
+        (int32_t)psx_mod_read_word(RASCAL_PLAYER_Y),
+        (int32_t)psx_mod_read_word(RASCAL_GROUND_REF), g_camera_distance);
+    g_place_y += (ty - g_place_y) / RASCAL_CAMERA_EASE;
     psx_mod_write_word(RASCAL_CAMERA_X, (uint32_t)g_place_x);
     psx_mod_write_word(RASCAL_CAMERA_Y, (uint32_t)g_place_y);
+    psx_mod_write_word(RASCAL_CAMERA_Z, (uint32_t)g_place_z);
+}
+
+/* The game then pushes the camera away from nearby walls, after building
+ * this frame's view from the placed position. The next frame would start
+ * from the pushed spot and no longer match the view, so put it back. */
+static void rascal_unpush_hook(struct CPUState* cpu, uint32_t address) {
+    (void)cpu;
+    (void)address;
+    if (!g_placed || g_heading < 0 || !rascal_controls_active() ||
+        rascal_camera_zoned())
+        return;
+    psx_mod_write_word(RASCAL_CAMERA_X, (uint32_t)g_place_x);
     psx_mod_write_word(RASCAL_CAMERA_Z, (uint32_t)g_place_z);
 }
 
@@ -293,4 +339,7 @@ PSX_MOD_CONSTRUCTOR(rascal_register_analog_controls_plugin) {
     (void)psx_mod_register_instruction_plugin(
         "rascal.analog-controls", RASCAL_PLACE_HOOK_PC, RASCAL_PLACE_HOOK_WORD,
         rascal_place_hook);
+    (void)psx_mod_register_instruction_plugin(
+        "rascal.analog-controls", RASCAL_UNPUSH_HOOK_PC,
+        RASCAL_UNPUSH_HOOK_WORD, rascal_unpush_hook);
 }

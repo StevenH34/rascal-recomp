@@ -96,7 +96,7 @@ static void test_game_stick_y(void) {
 }
 
 static void test_move_step(void) {
-    RascalMoveIn in = {0, 0, 0, 3410, RASCAL_TURN_STEP};
+    RascalMoveIn in = {0, 0, 0, 3410, 0};
     RascalMoveOut out;
 
     rascal_move_step(&in, &out);
@@ -126,16 +126,28 @@ static void test_move_step(void) {
     }
     expect_int(updates, 2048 / RASCAL_TURN_STEP, "half turn takes 8 updates");
 
-    /* The D-pad turns more slowly, but keeps full strength meanwhile. */
-    in.turn_step = RASCAL_DPAD_TURN_STEP;
+    /* The D-pad curves through changes up to a quarter turn, keeping full
+     * strength, but reverses as fast as the stick. */
+    in.dpad = 1;
     in.yaw = (in.view_yaw + 1024) & 0xFFF;
     rascal_move_step(&in, &out);
-    expect_int(out.turned, -RASCAL_DPAD_TURN_STEP, "D-pad turn is slower");
+    expect_int(out.turned, -RASCAL_DPAD_TURN_STEP, "D-pad curves a quarter turn");
     expect_int(out.stick_y, 0x7FFF, "D-pad keeps full strength");
+    in.yaw = (in.view_yaw + 2048) & 0xFFF;
+    rascal_move_step(&in, &out);
+    expect_int(out.turned, -RASCAL_TURN_STEP, "D-pad reverses at the stick's rate");
 
-    /* Stick and D-pad give the same heading and strength. */
-    RascalMoveIn stick = {23170, 23170, 0, 0, RASCAL_TURN_STEP},
-                 dpad = {32767, 32767, 0, 0, RASCAL_TURN_STEP};
+    expect_int(rascal_start_push(0, 32767), RASCAL_START_PUSH, "push from rest");
+    expect_int(rascal_start_push(0, 16384), RASCAL_START_PUSH / 2,
+               "half stick, half push");
+    expect_int(rascal_start_push(RASCAL_TOP_SPEED, 32767), 0, "no push at top speed");
+    expect_int(rascal_start_push(RASCAL_TOP_SPEED / 2, 16384), 0,
+               "no push at half stick's top speed");
+
+    /* A held D-pad diagonal folds into the same heading and strength as
+     * the stick (the D-pad's turn rate is checked above). */
+    RascalMoveIn stick = {23170, 23170, 0, 0, 0},
+                 dpad = {32767, 32767, 0, 0, 0};
     RascalMoveOut a, b;
     rascal_move_step(&stick, &a);
     rascal_move_step(&dpad, &b);
@@ -154,6 +166,10 @@ static void test_rotate_velocity(void) {
     rascal_rotate_velocity(&x, &z, -512);
     expect_near(x, 0, 1, "back to yaw 0, x");
     expect_near(z, 1000, 1, "back to yaw 0, z");
+    x = 0; z = 0;
+    rascal_push_forward(&x, &z, 1024, 14);
+    expect_int(x, -14, "push along yaw 1024 (-X), x");
+    expect_int(z, 0, "push along yaw 1024 (-X), z");
     x = 300; z = -400;
     rascal_rotate_velocity(&x, &z, 0);
     expect_int(x * 1000 + z, 300 * 1000 - 400, "no turn leaves velocity");
@@ -186,15 +202,19 @@ static void test_camera(void) {
     expect_int(rascal_heading_of(500 - cx, 700 - cz), 512,
                "place: camera looks along the heading");
 
-    /* Live, standing (step 8): the game's camera sat at Y -11807. */
-    RascalCameraHeightIn h = {-3327, -127, 6887, 600};
-    expect_near(rascal_game_camera_y(&h), -11807, 10, "game camera height");
-    const int32_t above = h.player_y - rascal_game_camera_y(&h);
-    expect_near(h.player_y - rascal_camera_y(&h, RASCAL_CAMERA_FAR),
-                (long)above * RASCAL_CAMERA_FAR / RASCAL_GAME_CAMERA_DISTANCE, 1,
+    /* Live, standing on flat ground (step 8): player Y -3327, ground
+     * reference -127; the game's camera sat 8,480 above at 12,000 back. */
+    expect_near(-3327 - rascal_camera_y(-3327, -127, RASCAL_GAME_CAMERA_DISTANCE),
+                8480, 10, "game distance, game height");
+    expect_near(-3327 - rascal_camera_y(-3327, -127, RASCAL_CAMERA_FAR),
+                (long)RASCAL_CAMERA_FAR * RASCAL_CAMERA_RISE_NUM /
+                    RASCAL_CAMERA_RISE_DEN, 1,
                 "height scales with distance");
-    expect_int(rascal_camera_y(&h, RASCAL_GAME_CAMERA_DISTANCE),
-               rascal_game_camera_y(&h), "game distance, game height");
+    /* Jumping 9,000 up with the ground reference left behind moves the
+     * camera half as far. */
+    expect_int(rascal_camera_y(-12327, -127, RASCAL_CAMERA_NEAR) -
+                   rascal_camera_y(-3327, -127, RASCAL_CAMERA_NEAR),
+               -4500, "jumps move the camera half as far");
 
     expect_int(rascal_camera_swing(0x100, 0x100), 0x100, "swing: settled");
     expect_int(rascal_camera_swing(0, 480), 480 / RASCAL_SWING_DIV,

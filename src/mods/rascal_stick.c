@@ -65,6 +65,18 @@ static int16_t rascal_clamp16(double v) {
     return (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
 }
 
+int rascal_start_push(int speed, int strength) {
+    if (speed >= RASCAL_TOP_SPEED * strength / RASCAL_STRENGTH_MAX)
+        return 0;
+    return RASCAL_START_PUSH * strength / RASCAL_STRENGTH_MAX;
+}
+
+void rascal_push_forward(int16_t *x, int16_t *z, int yaw, int amount) {
+    const double a = (double)yaw * (2.0 * RASCAL_PI / 4096.0);
+    *x = rascal_clamp16(*x - sin(a) * amount);
+    *z = rascal_clamp16(*z + cos(a) * amount);
+}
+
 void rascal_rotate_velocity(int16_t *x, int16_t *z, int delta) {
     if (delta == 0)
         return;
@@ -82,12 +94,19 @@ void rascal_move_step(const RascalMoveIn *in, RascalMoveOut *out) {
     out->active = strength > 0;
     out->turned = 0;
     out->stick_y = 0;
+    out->strength = strength;
     if (!out->active)
         return;
 
     const int target = rascal_target_yaw(
         in->view_yaw, rascal_stick_angle(in->stick_x, in->stick_y));
-    out->yaw = rascal_turn_toward(out->yaw, target, in->turn_step);
+    int step = RASCAL_TURN_STEP;
+    if (in->dpad) {
+        const int gap = rascal_angle_diff(out->yaw, target);
+        if (gap >= -RASCAL_DPAD_CURVE && gap <= RASCAL_DPAD_CURVE)
+            step = RASCAL_DPAD_TURN_STEP;
+    }
+    out->yaw = rascal_turn_toward(out->yaw, target, step);
     out->turned = rascal_angle_diff(in->yaw & 0xFFF, out->yaw);
     out->stick_y = rascal_game_stick_y(strength);
 }
@@ -114,17 +133,12 @@ void rascal_camera_place(int32_t *x, int32_t *z, int32_t px, int32_t pz,
     *z += (int32_t)lround((tz - *z) / RASCAL_CAMERA_EASE);
 }
 
-int32_t rascal_game_camera_y(const RascalCameraHeightIn *in) {
-    /* CameraUpdate (0x800492F8): only half of Rascal's height above the
-     * smoothed ground level reaches the camera, so jumps barely move it. */
-    return in->ground_ref - in->lift - 8 * in->standing +
-           (in->player_y - in->ground_ref + 0xC80) / 2;
-}
-
-int32_t rascal_camera_y(const RascalCameraHeightIn *in, int distance) {
-    const int64_t above = (int64_t)in->player_y - rascal_game_camera_y(in);
-    return in->player_y -
-           (int32_t)(above * distance / RASCAL_GAME_CAMERA_DISTANCE);
+int32_t rascal_camera_y(int32_t player_y, int32_t ground_ref, int distance) {
+    /* On the ground the game keeps ground_ref at player_y + 0xC80
+     * (PlayerMoveUpdate), so this base is player_y there. */
+    const int32_t base = (player_y + ground_ref - 0xC80) / 2;
+    return base - (int32_t)((int64_t)distance * RASCAL_CAMERA_RISE_NUM /
+                            RASCAL_CAMERA_RISE_DEN);
 }
 
 int rascal_camera_turn(int heading, int rx, int speed) {

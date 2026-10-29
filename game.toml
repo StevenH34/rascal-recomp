@@ -36,8 +36,9 @@ strict = true
 # Analog-controls mod hooks (src/mods/rascal_analog_controls_plugin.c):
 # 0x8002D918 = first movement-mode read in PlayerMoveUpdate,
 # 0x80049424 = CameraUpdate's store of the eased camera offset,
-# 0x8004A890 = CameraUpdate's first instruction after placing the camera.
-mod_instruction_sites = ["0x8002D918", "0x80049424", "0x8004A890"]
+# 0x8004A890 = CameraUpdate's first instruction after placing the camera,
+# 0x8004AF7C = CameraUpdate's first instruction after its wall-push loop.
+mod_instruction_sites = ["0x8002D918", "0x80049424", "0x8004A890", "0x8004AF7C"]
 
 [runtime]
 window_title = "Rascal Recompiled"
