@@ -223,3 +223,8 @@ stock behaviour.
   memory with `psx_mod_alloc_guest_memory` changes it, and states with a
   different layout are refused. The analog-controls mod therefore keeps its
   state in plugin variables.
+- **Rewind from the debug server.** Enable `psx.feature.rewind` in
+  `mods/state.toml`, then `host_key` `F8` opens the filmstrip. While it is
+  open, `set_input` with `layer="host"` drives it: D-pad left (`0xFF7F`)
+  steps one snapshot back, Cross (`0xBFFF`) accepts. `rewind_status` reports
+  whether it is open.

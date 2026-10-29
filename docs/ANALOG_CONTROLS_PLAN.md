@@ -31,7 +31,7 @@ bumped before then.
 | 0. Agree the target | Done |
 | 1. Map the game code | Done |
 | 2. Input-only first mod | Dropped |
-| 3. Analog movement and camera | **In progress: camera done** |
+| 3. Analog movement and camera | **In progress: save states checked** |
 | 4. Package | Not started |
 | 5. Test | Not started |
 
@@ -65,7 +65,8 @@ Phase 4.
 | 3. Scaffolding | Both hook sites in `game.toml`, plugin skeleton `src/mods/rascal_analog_controls_plugin.c` in the build, package manifest with the two options. Live in `build-debug` with the feature on: both hooks fired once per frame (130 calls over 129 frames). | `9faf465` |
 | 4. Stick maths | `src/mods/rascal_stick.c`: stick strength and angle, target yaw, capped shortest turn, facing window, game stick Y, camera turn. `tests/test_rascal_stick.c` (CTest `rascal_stick_test`) checks them against the game's deadzone maths and mode 0's measured headings; passes. | `72e0d6c` |
 | 5. Movement | Movement hook live. In game: heading matches the stick relative to the camera in all 8 directions, D-pad identical to the stick, pure left faces screen-left (the true 90°, not mode 0's 0x4C8). Peak forward speed is linear in strength: full 594-597 (cap 600), half 298, quarter 149; full diagonals equal straights. `FUN_8003D5B8`'s left/right is a path ride that forces mode 3, so no conflict. `0x8009B2D0` turned out to be a halfword. | `efc84af` |
-| 6. Camera | Camera hook live. Right stick right turns the view right (the standard, non-inverted way). The angle holds for the re-centre delay after release, then the game eases back to the preset; an R2 press ends the hold at once. Both options read correctly (Fast measured about 59 per frame against 0x40; 2 s held 118 frames). Tested in world 2 level 0, which has no camera zones. Camera state moved from guest memory to plugin variables; see "Save states and rewind". | |
+| 6. Camera | Camera hook live. Right stick right turns the view right (the standard, non-inverted way). The angle holds for the re-centre delay after release, then the game eases back to the preset; an R2 press ends the hold at once. Both options read correctly (Fast measured about 59 per frame against 0x40; 2 s held 118 frames). Tested in world 2 level 0, which has no camera zones. Camera state moved from guest memory to plugin variables; see "Save states and rewind". | `8738c23` |
+| 7. Save states and rewind | Loading a state during a camera hold: the loaded offset eases at once (no stale hold). Rewinding during a hold: same. Left held through a load or rewind: steering works from the first frames. States saved with the mod on load with it off and the reverse; with the mod off its hooks never run. | |
 
 Starting points, updated by step 1:
 
@@ -225,5 +226,9 @@ the reverse). Step 7 checks save states and rewind.
 - **Movement mode 2.** Some levels use it, but it hasn't been identified in
   play. The mod leaves it alone until it is understood.
 - **Turning toward the camera.** Check that a sharp turn reads well in play.
+- **Holding a sideways direction.** Rascal runs in a circle, because the
+  camera keeps swinging back behind him (heading stays about 50-100 units
+  short of a true 90° while it catches up). This is usual for a follow
+  camera; check in play that it feels right.
 - **Gameplay gating.** Confirm against menus and cutscenes that mode 1, the
   two input-lock flags and player state 0x40 are the right test.
