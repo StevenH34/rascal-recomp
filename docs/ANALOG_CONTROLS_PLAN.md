@@ -31,7 +31,7 @@ bumped before then.
 | 0. Agree the target | Done |
 | 1. Map the game code | Done |
 | 2. Input-only first mod | Dropped |
-| 3. Analog movement and camera | **In progress: movement done** |
+| 3. Analog movement and camera | **In progress: camera done** |
 | 4. Package | Not started |
 | 5. Test | Not started |
 
@@ -64,7 +64,8 @@ Phase 4.
 | 2. Settle the design | Hooks, deadzone, options, gating and save-state handling decided; see "Design decisions" below. | `d1ba751` |
 | 3. Scaffolding | Both hook sites in `game.toml`, plugin skeleton `src/mods/rascal_analog_controls_plugin.c` in the build, package manifest with the two options. Live in `build-debug` with the feature on: both hooks fired once per frame (130 calls over 129 frames). | `9faf465` |
 | 4. Stick maths | `src/mods/rascal_stick.c`: stick strength and angle, target yaw, capped shortest turn, facing window, game stick Y, camera turn. `tests/test_rascal_stick.c` (CTest `rascal_stick_test`) checks them against the game's deadzone maths and mode 0's measured headings; passes. | `72e0d6c` |
-| 5. Movement | Movement hook live. In game: heading matches the stick relative to the camera in all 8 directions, D-pad identical to the stick, pure left faces screen-left (the true 90°, not mode 0's 0x4C8). Peak forward speed is linear in strength: full 594-597 (cap 600), half 298, quarter 149; full diagonals equal straights. `FUN_8003D5B8`'s left/right is a path ride that forces mode 3, so no conflict. `0x8009B2D0` turned out to be a halfword. | |
+| 5. Movement | Movement hook live. In game: heading matches the stick relative to the camera in all 8 directions, D-pad identical to the stick, pure left faces screen-left (the true 90°, not mode 0's 0x4C8). Peak forward speed is linear in strength: full 594-597 (cap 600), half 298, quarter 149; full diagonals equal straights. `FUN_8003D5B8`'s left/right is a path ride that forces mode 3, so no conflict. `0x8009B2D0` turned out to be a halfword. | `efc84af` |
+| 6. Camera | Camera hook live. Right stick right turns the view right (the standard, non-inverted way). The angle holds for the re-centre delay after release, then the game eases back to the preset; an R2 press ends the hold at once. Both options read correctly (Fast measured about 59 per frame against 0x40; 2 s held 118 frames). Tested in world 2 level 0, which has no camera zones. Camera state moved from guest memory to plugin variables; see "Save states and rewind". | |
 
 Starting points, updated by step 1:
 
@@ -165,7 +166,8 @@ sends all of the strength down the Y axis and offsets it past the game's
 - After release, keep storing the current offset until the hold timer runs
   out, then let the game's easing take over again.
 - A new L2 or R2 press ends the hold at once, so the chosen preset applies.
-- Which way "right" turns is measured in step 6.
+- Right stick right turns the view right: the camera orbits to Rascal's
+  left (measured in step 6).
 
 **Options** (one feature, off by default):
 
@@ -180,12 +182,17 @@ in movement step 4 stay fixed. Options are read with
 `psx_mod_current_option_value`.
 
 **Save states and rewind.** Movement keeps no state between updates. The
-camera's hold timer and the last seen preset live in guest memory from
-`psx_mod_alloc_guest_memory`. Save states and rewind both go through
-`boot_state`, which snapshots that memory, so a restore brings back the
-matching camera state and nothing goes stale. This replaces the Ape Escape
-"expected state" check. Step 7 confirms it, including whether a state saved
-with the mod off still loads with it on.
+camera's hold timer, last seen preset and last stored offset are plain
+plugin variables, as in the Ape Escape quick-gadget plugin. If the offset in
+memory is not the one the hook last stored, a load or rewind happened and the
+hold ends; a save-state plugin also clears them after any restore. Worst
+case, the camera starts easing back early after a restore.
+
+Step 2 first put this state in guest memory from
+`psx_mod_alloc_guest_memory`. Step 6 dropped that: the allocation changes
+the save-state layout cookie, and states with a different layout are
+refused, so a state saved with the mod off would not load with it on (and
+the reverse). Step 7 checks save states and rewind.
 
 ## Phase 4: Package
 

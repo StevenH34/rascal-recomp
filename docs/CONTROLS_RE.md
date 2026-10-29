@@ -178,7 +178,16 @@ slot 0 save state the second list is non-empty and holds the camera in
 place. Setting preset 3 there (0x800, the front of Rascal) eased
 `0x8009B300` to 0x7F9 and turned the camera yaw by about 540 units, but the
 camera position at `0x800CEFA0` did not move. Changing the offset only orbits
-the camera where no zone holds it.
+the camera where no zone holds it. World 2 level 0 has neither list set, so
+the camera orbits freely there.
+
+**Direction.** Camera yaw runs the opposite way to Rascal's (the "walk away
+from the camera" heading is `-camera_yaw`). Raising `0x8009B300` raises the
+camera yaw and turns the view to the right (live, with screenshots).
+
+**Easing remainder.** The 1/8 easing rounds toward zero, so the offset stops
+up to 7 short of the preset (for example at 0xFF9 for preset 0). This is
+stock behaviour.
 
 ## Implications for the mod plan
 
@@ -203,3 +212,14 @@ the camera where no zone holds it.
 - To use the right stick for the camera, the game must never pick it for
   movement. With `0x8009AA7C = 0` it already doesn't.
 - L3/R3 are not read anywhere in `PadReadPort1`, so they already do nothing.
+
+## Debugging notes
+
+- **Level warp.** Write world + 1 to `0x8009B3E0` and level + 1 to
+  `0x8009B2CC` during play; `GameMain` loads that level on the next pass of
+  its loop.
+- **Save states and mod memory.** A save state's header records the
+  mod-memory layout (`psx_mod_memory_layout_cookie`). Allocating guest
+  memory with `psx_mod_alloc_guest_memory` changes it, and states with a
+  different layout are refused. The analog-controls mod therefore keeps its
+  state in plugin variables.
