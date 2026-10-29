@@ -14,7 +14,7 @@ Agreed before work started, and revised during the Phase 3 play tests:
 | Input | Behaviour |
 |---|---|
 | Left stick | Moves Rascal relative to the camera, with variable speed. |
-| D-pad | Works like the left stick: camera-relative, full speed, 8 directions. |
+| D-pad | Does not move Rascal (removed after play testing); menus still use it. |
 | Right stick | Turns the camera. The camera keeps its angle as it follows Rascal; it never swings behind him on its own. |
 | R2 | Swings the camera straight behind Rascal, as in Ape Escape. |
 | L2 | Steps the game's own camera presets (from straight behind, the first press does nothing visible, as in the original game). |
@@ -86,7 +86,7 @@ Phase 4.
 | Game's camera auto-follow kept, paused while the right stick is held | Fast and jittery while circling, worst with the D-pad; ran under the camera and the controls flipped | The camera keeps its heading in the world and only the player turns it (Ape Escape style); the mod places it itself |
 | Movement relative to the camera's look angle | Skewed while the camera lagged | Relative to the heading the mod holds |
 | Game's camera distance and height | Too close to see the level | Mod's own distance (Near/Medium/Far) at a fixed angle down |
-| D-pad turns at the stick's rate | Snappy and rigid | Curves through changes up to 90°; bigger changes turn at the stick's rate all the way round |
+| D-pad moves Rascal like the stick | Snappy and rigid, then not needed | The D-pad no longer moves Rascal in normal play; the left stick (and the arrow keys, bound to it) does |
 | Game's acceleration from rest | Slow to reach top speed, most visible on the D-pad | A start-up push halves the time to top speed |
 | Re-centre delay option | Nothing re-centres any more | Replaced by Camera distance |
 | L3/R3 do nothing | Requested | R3 steps the camera distance; R2 swings the camera behind Rascal |
@@ -113,14 +113,17 @@ play and are unaffected.
 
 **Movement, per update.**
 
-1. Read the game's processed stick (`0x8009B0A4` / `0x8009B0B0`); a held
-   D-pad is already folded in. If the pad read failed (status byte 0xFF) or
-   the values are still the ones the mod wrote, use the last real reading
-   instead: on a failed read the game leaves the mod's own "straight ahead"
-   in place, which stalled steering.
+1. Read the game's processed stick (`0x8009B0A4` / `0x8009B0B0`). The game
+   folds a held D-pad into it, so while the raw pad (`0x801BFD7A`) shows the
+   D-pad held, the mod takes the left stick from the raw pad bytes
+   (`0x801BFD7E` / `0x801BFD7F`) instead, and with the stick centred it
+   clears the input word's direction bits and the stick values so tank
+   controls do not move Rascal either. If the pad read failed (status byte
+   0xFF) or the values are still the ones the mod wrote, use the last real
+   reading instead: on a failed read the game leaves the mod's own
+   "straight ahead" in place, which stalled steering.
 2. Target yaw = camera heading − stick angle. Turn toward it the short way,
-   at most 0x100 per update. The D-pad turns at 0x40 for changes up to 90°,
-   so it curves, and at 0x100 all the way round for bigger changes.
+   at most 0x100 per update.
 3. Turn Rascal's world velocity with his yaw, so speed carries through turns.
 4. Push him forward by up to 14 per update (scaled by stick strength) until
    he reaches the top speed for that strength; about 0.37 s to full speed
@@ -187,7 +190,8 @@ distance.
   (`ctest`).
 - In game:
   - Straight and diagonal speed match; partial pushes give a walk.
-  - The stick and D-pad steer the same way; reversals turn cleanly on both.
+  - Reversals turn cleanly on the stick; the D-pad does not move Rascal in
+    normal play, alone or with the stick.
   - The camera keeps its angle; the right stick, R2, L2 and R3 behave as in
     the target table.
   - No steering stalls with a gamepad whose reads fail often (the step 8

@@ -6,8 +6,8 @@
 #include <string.h>
 
 /*
- * Rascal analog controls: camera-relative movement on the left stick and
- * D-pad, camera turning on the right stick. Design and addresses are in
+ * Rascal analog controls: camera-relative movement on the left stick,
+ * camera turning on the right stick. The D-pad does not move Rascal. Design and addresses are in
  * docs/ANALOG_CONTROLS_PLAN.md and docs/CONTROLS_RE.md.
  *
  * Both hooks are instruction sites listed in game.toml's
@@ -65,6 +65,8 @@
 #define RASCAL_PAD_STATUS 0x801BFD78u    /* byte; 0xFF: the read failed */
 #define RASCAL_PAD_ID 0x801BFD79u        /* byte; port 1 controller id */
 #define RASCAL_PAD_RX 0x801BFD7Cu        /* byte; right stick X, 0x80 centre */
+#define RASCAL_PAD_LX 0x801BFD7Eu        /* byte; left stick X, 0x80 centre */
+#define RASCAL_PAD_LY 0x801BFD7Fu        /* byte; left stick Y, 0x80 centre */
 #define RASCAL_PAD_ID_DUALSHOCK 0x70u
 
 #define RASCAL_DPAD_BITS 0x00F0u
@@ -75,7 +77,6 @@
  * off would not load with it on. A load or rewind is caught instead by the
  * offset no longer being the one this hook last stored. */
 static int g_heading = -1;       /* yaw the camera sits behind, or -1 */
-static int g_sharp_turn;         /* a D-pad turn over 90 degrees is under way */
 /* The last real stick reading, and the stick Y this hook last wrote. When
  * a pad read fails, PadReadPort1 leaves the stick values alone, so they
  * still hold this hook's own "straight ahead"; steering from those would
@@ -127,6 +128,11 @@ static int rascal_view_yaw(void) {
     return rascal_camera_to_player();
 }
 
+static int rascal_pad_is_dualshock(void) {
+    return (psx_mod_read_byte(RASCAL_PAD_ID) & 0xF0u) ==
+           RASCAL_PAD_ID_DUALSHOCK;
+}
+
 /* Turn tank controls into camera-relative steering: face Rascal toward the
  * stick direction, then let the game walk him "forward" at the stick's
  * strength, so its own speed, acceleration and animations still apply. His
@@ -140,6 +146,7 @@ static void rascal_move_hook(struct CPUState* cpu, uint32_t address) {
 
     RascalMoveIn in;
     RascalMoveOut out;
+    int dpad = 0;
     in.stick_x = (int32_t)psx_mod_read_word(RASCAL_STICK_X);
     in.stick_y = (int32_t)psx_mod_read_word(RASCAL_STICK_Y);
     if (psx_mod_read_byte(RASCAL_PAD_STATUS) == 0xFFu ||
@@ -147,20 +154,35 @@ static void rascal_move_hook(struct CPUState* cpu, uint32_t address) {
         in.stick_x = g_real_x;
         in.stick_y = g_real_y;
     } else {
+        /* The game folds a held D-pad into the stick, forcing its axes to
+         * full; take the left stick from the raw pad instead. */
+        dpad = (psx_mod_read_byte(RASCAL_PAD_BUTTONS) & 0xF0u) != 0xF0u;
+        if (dpad) {
+            const int dualshock = rascal_pad_is_dualshock();
+            in.stick_x = dualshock ? rascal_raw_axis(
+                                         psx_mod_read_byte(RASCAL_PAD_LX), 0)
+                                   : 0;
+            in.stick_y = dualshock ? rascal_raw_axis(
+                                         psx_mod_read_byte(RASCAL_PAD_LY), 1)
+                                   : 0;
+        }
         g_real_x = in.stick_x;
         g_real_y = in.stick_y;
     }
     in.view_yaw = rascal_view_yaw();
     in.yaw = (int16_t)psx_mod_read_half(RASCAL_PLAYER_YAW);
-    /* The game folds a held D-pad into the stick; the raw pad tells them
-     * apart. */
-    in.dpad = (psx_mod_read_byte(RASCAL_PAD_BUTTONS) & 0xF0u) != 0xF0u;
-    in.sharp = g_sharp_turn;
     rascal_move_step(&in, &out);
-    g_sharp_turn = out.sharp;
     g_wrote_stick = out.active;
-    if (!out.active)
+    if (!out.active) {
+        /* Stick centred: keep a held D-pad from driving tank controls. */
+        if (dpad) {
+            const uint32_t input = psx_mod_read_word(RASCAL_INPUT_WORD);
+            psx_mod_write_word(RASCAL_INPUT_WORD, input & ~RASCAL_DPAD_BITS);
+            psx_mod_write_word(RASCAL_STICK_X, 0u);
+            psx_mod_write_word(RASCAL_STICK_Y, 0u);
+        }
         return;
+    }
 
     /* Tank mode steers from the direction bits, not the stick values, so
      * both are rewritten: up only, at the stick's strength. */
@@ -205,7 +227,6 @@ static void rascal_reset_camera(void) {
 static void rascal_restored(void) {
     rascal_reset_camera();
     g_wrote_stick = 0;
-    g_sharp_turn = 0;
 }
 
 /* CameraUpdate's L2/R2 presets: offset from behind Rascal. */
@@ -277,10 +298,8 @@ static void rascal_camera_hook(struct CPUState* cpu, uint32_t address) {
                                 : RASCAL_CAMERA_NEAR;
     g_r3_down = r3_down;
 
-    const int rx = (psx_mod_read_byte(RASCAL_PAD_ID) & 0xF0u) ==
-                           RASCAL_PAD_ID_DUALSHOCK
-                       ? psx_mod_read_byte(RASCAL_PAD_RX)
-                       : 0x80;
+    const int rx = rascal_pad_is_dualshock() ? psx_mod_read_byte(RASCAL_PAD_RX)
+                                             : 0x80;
     if (rx != 0x80) {
         g_heading = rascal_camera_turn(g_heading, rx, g_camera_speed);
         g_swing_to = -1;

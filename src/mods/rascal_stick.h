@@ -14,12 +14,8 @@
  */
 
 /* Most the mod turns Rascal per update with the stick. The game's own tank
- * turn is 0x20. The D-pad jumps between 8 directions, so for changes up to
- * RASCAL_DPAD_CURVE it turns more slowly, giving curves instead of snaps;
- * bigger changes such as a reversal turn at the stick's rate. */
+ * turn is 0x20. */
 #define RASCAL_TURN_STEP 0x100
-#define RASCAL_DPAD_TURN_STEP 0x40
-#define RASCAL_DPAD_CURVE 0x400
 /* Extra forward speed per update at full deflection while Rascal builds up
  * speed. The game's own acceleration is about 14, which takes about 0.75 s
  * to reach full speed; this halves that. */
@@ -67,6 +63,10 @@ int rascal_angle_diff(int from, int to);
 /* `yaw` turned toward `target` by at most `max_step`, as a 12-bit angle. */
 int rascal_turn_toward(int yaw, int target, int max_step);
 
+/* The game's processed stick value for raw pad byte `raw` (0x80 centre):
+ * X is (raw - 0x80) * 0x100; pass `up` for Y, which is (0x80 - raw) * 0x100. */
+int32_t rascal_raw_axis(int raw, int up);
+
 /* Stick Y to hand the game so its deadzone maths yields `strength`. */
 int32_t rascal_game_stick_y(int strength);
 
@@ -83,14 +83,11 @@ typedef struct RascalMoveIn {
     int32_t stick_x, stick_y; /* the game's processed stick */
     int view_yaw;             /* yaw from the camera toward Rascal */
     int yaw;                  /* Rascal's yaw, 0x800C1672 */
-    int dpad;                 /* nonzero: the D-pad is steering */
-    int sharp;                /* last update's RascalMoveOut.sharp */
 } RascalMoveIn;
 
 typedef struct RascalMoveOut {
     int active;      /* 0: stick at centre, leave the game's input alone */
     int yaw;         /* new yaw, 12-bit */
-    int sharp;       /* a D-pad turn over RASCAL_DPAD_CURVE is under way */
     int turned;      /* signed yaw change this update */
     int32_t stick_y; /* stick Y for the game; stick X is always 0 */
     int strength;    /* Q15 stick strength */

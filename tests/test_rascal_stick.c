@@ -36,8 +36,7 @@ static void test_strength(void) {
     expect_int(rascal_stick_strength(0, 0), 0, "centre strength");
     expect_int(rascal_stick_strength(0, 32767), 32767, "full up");
     expect_int(rascal_stick_strength(-32768, 0), 32767, "full left clamps");
-    /* A held D-pad diagonal is (+-0x7FFF, +-0x7FFF): same as a straight. */
-    expect_int(rascal_stick_strength(32767, 32767), 32767, "D-pad diagonal");
+    expect_int(rascal_stick_strength(32767, 32767), 32767, "full diagonal clamps");
     expect_int(rascal_stick_strength(16384, 0), 16384, "half right");
     /* Radial, not per axis: a half push on the diagonal is half strength. */
     expect_near(rascal_stick_strength(11585, 11585), 16384, 1, "half diagonal");
@@ -96,7 +95,7 @@ static void test_game_stick_y(void) {
 }
 
 static void test_move_step(void) {
-    RascalMoveIn in = {0, 0, 0, 3410, 0, 0};
+    RascalMoveIn in = {0, 0, 0, 3410};
     RascalMoveOut out;
 
     rascal_move_step(&in, &out);
@@ -126,29 +125,6 @@ static void test_move_step(void) {
     }
     expect_int(updates, 2048 / RASCAL_TURN_STEP, "half turn takes 8 updates");
 
-    /* The D-pad curves through changes up to a quarter turn, keeping full
-     * strength, but reverses as fast as the stick. */
-    in.dpad = 1;
-    in.yaw = (in.view_yaw + 1024) & 0xFFF;
-    rascal_move_step(&in, &out);
-    expect_int(out.turned, -RASCAL_DPAD_TURN_STEP, "D-pad curves a quarter turn");
-    expect_int(out.stick_y, 0x7FFF, "D-pad keeps full strength");
-    in.yaw = (in.view_yaw + 2048) & 0xFFF;
-    rascal_move_step(&in, &out);
-    expect_int(out.turned, -RASCAL_TURN_STEP, "D-pad reverses at the stick's rate");
-    /* ...all the way round, not curving the last quarter turn. */
-    updates = 1;
-    while (out.yaw != in.view_yaw && updates < 40) {
-        in.yaw = out.yaw;
-        in.sharp = out.sharp;
-        rascal_move_step(&in, &out);
-        expect_int(out.turned, -RASCAL_TURN_STEP, "D-pad reversal keeps the stick's rate");
-        updates++;
-    }
-    expect_int(updates, 2048 / RASCAL_TURN_STEP, "D-pad reversal takes 8 updates");
-    expect_int(out.sharp, 0, "sharp turn ends at the target");
-    in.sharp = 0;
-
     expect_int(rascal_start_push(0, 32767), RASCAL_START_PUSH, "push from rest");
     expect_int(rascal_start_push(0, 16384), RASCAL_START_PUSH / 2,
                "half stick, half push");
@@ -156,15 +132,13 @@ static void test_move_step(void) {
     expect_int(rascal_start_push(RASCAL_TOP_SPEED / 2, 16384), 0,
                "no push at half stick's top speed");
 
-    /* A held D-pad diagonal folds into the same heading and strength as
-     * the stick (the D-pad's turn rate is checked above). */
-    RascalMoveIn stick = {23170, 23170, 0, 0, 0, 0},
-                 dpad = {32767, 32767, 0, 0, 0, 0};
-    RascalMoveOut a, b;
-    rascal_move_step(&stick, &a);
-    rascal_move_step(&dpad, &b);
-    expect_int(a.yaw, b.yaw, "stick and D-pad heading");
-    expect_near(a.stick_y, b.stick_y, 2, "stick and D-pad strength");
+    /* PadReadPort1's stick formula (CONTROLS_RE.md), used while the D-pad
+     * is held. */
+    expect_int(rascal_raw_axis(0x80, 0), 0, "raw X centre");
+    expect_int(rascal_raw_axis(0xFF, 0), 32512, "raw X full right");
+    expect_int(rascal_raw_axis(0x00, 0), -32768, "raw X full left");
+    expect_int(rascal_raw_axis(0x00, 1), 32768, "raw Y full up");
+    expect_int(rascal_raw_axis(0xFF, 1), -32512, "raw Y full down");
 }
 
 static void test_rotate_velocity(void) {
