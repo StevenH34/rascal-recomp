@@ -94,7 +94,8 @@ Player state (live):
 | Position X, Y, Z (int32) | `0x800C1648`, `0x800C164C`, `0x800C1650`. The previous frame's copy is at `0x800C1658`. |
 | Angles (int16 each, 4096 per turn) | `0x800C1670` pitch?, **`0x800C1672` yaw**. The game does not overwrite yaw on its own; writing it turns Rascal (live). The transform matrix at `0x800C16A0` is rebuilt from the angles. |
 | Input word the game acts on | `0x8009B2FC`, using PS1 button bits, active high |
-| Analog allowed only when | `0x8009AE6E != 0`, `0x8009B2D0 == 0` and `0x8009B318 == 0` |
+| Analog allowed only when | `0x8009AE6E != 0` (half), `0x8009B2D0 == 0` (half) and `0x8009B318 == 0` (word) |
+| Forward speed, Rascal's frame | `0x8009B414` (int16). Capped at 600 × stick strength going forward. |
 
 **Forward direction (live):** forward = (-sin(yaw), cos(yaw)) in X/Z. Yaw 0
 walks toward +Z, 1024 toward -X, 2048 toward -Z, 3072 toward +X, and 512
@@ -122,8 +123,10 @@ when the player state is 0x40, after the door logic and before anything else
 reads the input word or the stick.
 
 Other code that reads the direction bits later in the same frame:
-`FUN_8003D5B8` turns something that follows a path by ±0x18 with left/right.
-It is not yet known whether this can run in mode 1.
+`ObjectScriptUpdate` (`0x8003D5B8`) runs per-object script commands. Its
+command 0xC is a scripted path ride: each frame it sets the movement mode to
+3, then moves the ride sideways by ±0x18 with left/right. Because it forces
+mode 3, a mode-1-only mod is out of its way after the ride's first frame.
 
 Analog behaviour (live): speed scales with stick travel past the per-axis
 deadzone. Over 0.8 s, full forward covered 12178 units and a 37% push covered

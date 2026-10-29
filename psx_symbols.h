@@ -40,6 +40,10 @@
 #define PSX_FN_PlayerMoveUpdate 0x8002D820u
 #define func_8002D820 PlayerMoveUpdate  /* alias */
 
+/* guessed: Per-object script commands, called from GameFrame; command 0xC is a path ride that forces movement mode 3 and steers with left/right */
+#define PSX_FN_ObjectScriptUpdate 0x8003D5B8u
+#define func_8003D5B8 ObjectScriptUpdate  /* alias */
+
 /* confirmed: Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at. Eased offset stored by sh v0 at 0x80049424 */
 #define PSX_FN_CameraUpdate 0x800492F8u
 #define func_800492F8 CameraUpdate  /* alias */

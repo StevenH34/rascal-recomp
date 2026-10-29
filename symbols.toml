@@ -114,3 +114,10 @@ name = "PlayerDoorUpdate"
 emit = false
 status = "guessed"
 note = "First call in PlayerMoveUpdate; door/transition sequences that can set mode 4 and lock flag 0x8009B2D0 mid-frame"
+
+[[func]]
+pc = 0x8003D5B8
+name = "ObjectScriptUpdate"
+emit = false
+status = "guessed"
+note = "Per-object script commands, called from GameFrame; command 0xC is a path ride that forces movement mode 3 and steers with left/right"

@@ -31,7 +31,7 @@ bumped before then.
 | 0. Agree the target | Done |
 | 1. Map the game code | Done |
 | 2. Input-only first mod | Dropped |
-| 3. Analog movement and camera | **In progress: stick maths done** |
+| 3. Analog movement and camera | **In progress: movement done** |
 | 4. Package | Not started |
 | 5. Test | Not started |
 
@@ -63,7 +63,8 @@ Phase 4.
 | 1. Check the hook points live | Frame order traced, tank-mode input source found, camera store located. See "Frame order", "How mode 1 reads input" and "Camera" in [CONTROLS_RE.md](CONTROLS_RE.md). | `7c73d6d` |
 | 2. Settle the design | Hooks, deadzone, options, gating and save-state handling decided; see "Design decisions" below. | `d1ba751` |
 | 3. Scaffolding | Both hook sites in `game.toml`, plugin skeleton `src/mods/rascal_analog_controls_plugin.c` in the build, package manifest with the two options. Live in `build-debug` with the feature on: both hooks fired once per frame (130 calls over 129 frames). | `9faf465` |
-| 4. Stick maths | `src/mods/rascal_stick.c`: stick strength and angle, target yaw, capped shortest turn, facing window, game stick Y, camera turn. `tests/test_rascal_stick.c` (CTest `rascal_stick_test`) checks them against the game's deadzone maths and mode 0's measured headings; passes. | |
+| 4. Stick maths | `src/mods/rascal_stick.c`: stick strength and angle, target yaw, capped shortest turn, facing window, game stick Y, camera turn. `tests/test_rascal_stick.c` (CTest `rascal_stick_test`) checks them against the game's deadzone maths and mode 0's measured headings; passes. | `72e0d6c` |
+| 5. Movement | Movement hook live. In game: heading matches the stick relative to the camera in all 8 directions, D-pad identical to the stick, pure left faces screen-left (the true 90°, not mode 0's 0x4C8). Peak forward speed is linear in strength: full 594-597 (cap 600), half 298, quarter 149; full diagonals equal straights. `FUN_8003D5B8`'s left/right is a path ride that forces mode 3, so no conflict. `0x8009B2D0` turned out to be a halfword. | |
 
 Starting points, updated by step 1:
 
@@ -219,6 +220,3 @@ with the mod off still loads with it on.
 - **Turning toward the camera.** Check that a sharp turn reads well in play.
 - **Gameplay gating.** Confirm against menus and cutscenes that mode 1, the
   two input-lock flags and player state 0x40 are the right test.
-- **`FUN_8003D5B8`.** It turns something that follows a path with
-  left/right, later in the same frame. If it can run in mode 1, rewriting the
-  direction bits would break it.
