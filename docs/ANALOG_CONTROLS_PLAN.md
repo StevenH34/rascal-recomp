@@ -31,7 +31,7 @@ bumped before then.
 | 0. Agree the target | Done |
 | 1. Map the game code | Done |
 | 2. Input-only first mod | Dropped |
-| 3. Analog movement and camera | **In progress: hook points checked** |
+| 3. Analog movement and camera | **In progress: design settled** |
 | 4. Package | Not started |
 | 5. Test | Not started |
 
@@ -60,7 +60,8 @@ Phase 4.
 
 | Step | Result | Commit |
 |---|---|---|
-| 1. Check the hook points live | Frame order traced, tank-mode input source found, camera store located. See "Frame order", "How mode 1 reads input" and "Camera" in [CONTROLS_RE.md](CONTROLS_RE.md). | |
+| 1. Check the hook points live | Frame order traced, tank-mode input source found, camera store located. See "Frame order", "How mode 1 reads input" and "Camera" in [CONTROLS_RE.md](CONTROLS_RE.md). | `7c73d6d` |
+| 2. Settle the design | Hooks, deadzone, options, gating and save-state handling decided; see "Design decisions" below. | |
 
 Starting points, updated by step 1:
 
@@ -69,8 +70,7 @@ Starting points, updated by step 1:
     movement mode in `PlayerMoveUpdate`. It runs after the door logic and
     only while the player state `0x800C1620` is 0x40.
   - Turn Rascal's yaw (`0x800C1672`) toward
-    `(-camera_yaw - stick_angle) & 0xFFF`, at a turn rate still to be
-    chosen.
+    `(-camera_yaw - stick_angle) & 0xFFF`.
   - Present the stick to the game as "forward" at the stick's strength:
     direction bits of `0x8009B2FC` set to up only, stick X 0, stick Y the
     strength. Tank mode steers from those bits, not from the stick values,
@@ -88,30 +88,101 @@ Starting points, updated by step 1:
   - Hook: an instruction plugin on the easing store `0x80049424`
     (`sh v0`). While the stick is held, store the previous offset plus the
     stick's turn instead of the eased value, so the two don't fight.
-  - On release, the game's own easing brings the camera back to the preset
-    chosen with L2/R2 (the original game's camera control); a short delay
-    first is still to be decided.
+  - On release, after a short delay, the game's own easing brings the
+    camera back to the preset chosen with L2/R2 (the original game's camera
+    control).
   - Camera zones hold the camera in place in some rooms, so the right stick
     will mostly turn the view there rather than orbit. Test in an open
     area.
-- **Deadzone.** The game ignores the first 34% of travel on each axis, and
-  measures it per axis rather than as a circle. Reduce it and make it
-  circular, either by patching `0x8009B3A0`/`0x8009B3A4` or by shaping the
-  stick through the framework's `anti_deadzone` as Ape Escape does.
 - **When the mod is active.** Only in movement mode 1, with the input-lock
   flags `0x8009B2D0` and `0x8009B318` clear. `0x8009B318` also marks the
   attract demo, which must not be steered. Other modes are left to the
   game.
-- **Save states and rewind.** Follow the Ape Escape quick-gadget plugin:
-  check guest state each frame and never write back stale mod state.
 
-Design decisions to make:
+### Design decisions (step 2)
 
-- How the mod hooks in. Step 1 points to two instruction plugins
-  (`0x8002D918` and `0x80049424`) and no pad transform; to be confirmed.
-- Turn rate, camera speed, and the re-centre delay. Expose them as mod
-  options where it makes sense.
-- Which deadzone approach to use.
+**Hooks.** Two instruction plugins and nothing else: no function-entry
+plugin, no pad transform, no patch to the game's code or data.
+
+| Site | Word | Runs | Mod does |
+|---|---|---|---|
+| `0x8002D918` in `PlayerMoveUpdate` | `8F8400C4` | Each player update, after the door logic, only while the player state is 0x40 | Movement: writes yaw, input word and stick values |
+| `0x80049424` in `CameraUpdate` | `A7820908` | Each camera update, just before the eased offset is stored | Camera: replaces `v0` |
+
+Both sites go in `[recompiler] mod_instruction_sites` in `game.toml`, which
+needs a regenerate.
+
+**Gate.** Both hooks act only when all of these hold; otherwise they leave
+the game untouched:
+
+- movement mode `0x8009AABC == 1`;
+- analog flag `0x8009AE6E != 0` (the game sees a DualShock);
+- `0x8009B2D0 == 0` and `0x8009B318 == 0` (no input lock, no attract demo).
+
+The movement hook's site already implies player state 0x40. The camera hook
+needs the mode check because `CameraUpdate` is also called from the
+scripted-camera path (modes 3 and 4).
+
+**Movement, per update.**
+
+1. Read the game's processed stick, `0x8009B0A4` / `0x8009B0B0`. A held
+   D-pad has already been folded into it as a full deflection.
+2. Strength `f = min(1, r / 32767)`, where `r` is the distance from centre.
+   If `r` is 0, do nothing: the game sees no direction and Rascal stops as
+   usual.
+3. Target yaw `(-camera_yaw - θ) & 0xFFF`, with θ the stick angle clockwise
+   from up. Turn the yaw toward it by the shorter way, at most a fixed
+   **0x100 per update** (180° in 8 updates). The game's own tank turn is
+   0x20. The exact rate is tuned in play (step 8) and is not an option.
+4. Scale the strength by how closely Rascal faces the target: full within
+   45° (0x200), falling to none at 90° (0x400). A sharp reversal turns on
+   the spot first instead of walking a wide arc.
+5. Write the input word with its direction bits replaced by up (0x10) when
+   the scaled strength is above 0, and none otherwise. Other buttons are
+   kept. Write stick X = 0 and stick Y = `0x2BC0 + f' × (0x7FFF - 0x2BC0)`,
+   which the game's deadzone maths turns back into the strength `f'`
+   (to within rounding).
+
+**Deadzone.** No change to the game. The runtime already applies a radial
+host deadzone (10% by default) and rescales travel from its edge, so the
+stick values the mod reads start near 0 just outside it. Because the mod
+sends all of the strength down the Y axis and offsets it past the game's
+`0x2BC0`, the game's large per-axis deadzone no longer has any effect.
+`anti_deadzone` stays at 0 and `0x8009B3A0`/`0x8009B3A4` are not patched.
+
+**Camera, per update.**
+
+- Read the right stick X from the port 1 buffer (`0x801BFD78`, byte 4) when
+  the controller id is DualShock (`0x7x`). The game never uses the right
+  stick for movement while `0x8009AA7C` is 0, so there is no conflict.
+  Right stick Y is ignored.
+- While it is pushed, replace `v0` with the offset currently in memory plus
+  `speed × deflection`, masked to 12 bits, and restart the hold timer. The
+  game's easing is skipped for that update.
+- After release, keep storing the current offset until the hold timer runs
+  out, then let the game's easing take over again.
+- A new L2 or R2 press ends the hold at once, so the chosen preset applies.
+- Which way "right" turns is measured in step 6.
+
+**Options** (one feature, off by default):
+
+| Option | Type | Values | Default |
+|---|---|---|---|
+| Camera speed | choice | Slow 0x20, Normal 0x30, Fast 0x40 (per update, full deflection) | Normal |
+| Re-centre delay | choice | 0.5 s, 1 s, 2 s | 1 s |
+
+Normal speed matches the camera's own yaw limit of 0x30 per update; Fast
+lets the offset lead the view slightly. The turn rate and the facing window
+in movement step 4 stay fixed. Options are read with
+`psx_mod_current_option_value`.
+
+**Save states and rewind.** Movement keeps no state between updates. The
+camera's hold timer and the last seen preset live in guest memory from
+`psx_mod_alloc_guest_memory`. Save states and rewind both go through
+`boot_state`, which snapshots that memory, so a restore brings back the
+matching camera state and nothing goes stale. This replaces the Ape Escape
+"expected state" check. Step 7 confirms it, including whether a state saved
+with the mod off still loads with it on.
 
 ## Phase 4: Package
 
