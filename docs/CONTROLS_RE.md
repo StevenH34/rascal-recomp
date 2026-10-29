@@ -48,26 +48,77 @@ probably a calibration screen.
 
 ## Movement
 
-`PlayerMoveUpdate` (`0x8002D820`, guessed) uses analog input when
-`0x8009AE6E != 0`, `0x8009B2D0 == 0` and `0x8009B318 == 0`. For each axis, it
-subtracts the deadzone (`0x8009B3A0` / `0x8009B3A4`, set to `0x2BC0` by
-`PadReadPort1`, about 34% of travel). It then takes the magnitude with
-`FUN_8007992C` (an integer square root) and scales speed by
-`magnitude / (0x8000 - deadzone)`. So **analog speed is variable natively**,
-from code; a live speed measurement is still to do. `0x8009AABC == 2`
-selects a different movement mode with its own scaling.
+`PlayerMoveUpdate` (`0x8002D820`) runs once per frame. The movement mode is in
+`0x8009AABC`; level setup (`FUN_8004BA34`) chooses it from the world
+(`0x8009AE88`) and level (`0x8009B380`).
 
-Candidate player transform (live, not yet confirmed): a 3x3 rotation matrix
-of shorts at `0x800C16A0`, with a translation of int32s at `0x800C16B4`. Its
-X stepped 143 → -9 → -154 while the stick was held right.
+| Mode | Used for | Behaviour (live unless noted) |
+|---|---|---|
+| 0 | never chosen | Computes a camera-relative heading, but Rascal still walks along his current facing whatever the input. Leftover code; not usable. |
+| 1 | default for levels | **Tank controls.** Left/right turn Rascal on the spot (about ±1664 units over 24 frames at full deflection); up walks forward, down walks back. |
+| 2 | some levels (from code) | Free 2-axis steering; also starts a 4000-tick timer at `0x8009B030`. Not yet identified in play. |
+| 3, 4 | scripted sequences (from code) | Hands control to the camera function. |
+
+Player state (live):
+
+| What | Where |
+|---|---|
+| Position X, Y, Z (int32) | `0x800C1648`, `0x800C164C`, `0x800C1650`. The previous frame's copy is at `0x800C1658`. |
+| Angles (int16 each, 4096 per turn) | `0x800C1670` pitch?, **`0x800C1672` yaw**. Transform matrix at `0x800C16A0`. |
+| Input word the game acts on | `0x8009B2FC`, using PS1 button bits, active high |
+| Analog allowed only when | `0x8009AE6E != 0`, `0x8009B2D0 == 0` and `0x8009B318 == 0` |
+
+Analog behaviour (live): speed scales with stick travel past the per-axis
+deadzone. Over 0.8 s, full forward covered 12178 units and a 37% push covered
+1416. The deadzone is `0x8009B3A0` / `0x8009B3A4` = `0x2BC0`, about 34% of
+travel per axis; the magnitude uses `FUN_8007992C` (integer square root).
+
+The mode 0 heading formula, checked live against the game's own output at
+`0x8009AEE4`: `heading = (dir_offset - camera_yaw) & 0xFFF`. The offsets are
+up 0, up-left 0x200, left 0x4C8, down-left 0x600, mirrored for the right.
+With a free stick angle θ, measured clockwise from up, this becomes
+`(-camera_yaw - θ) & 0xFFF`.
+
+## Camera
+
+`CameraUpdate` (`FUN_800492F8`, called from `PlayerMoveUpdate`) is the only
+code that writes the camera yaw during play (write-traced live).
+
+| What | Where |
+|---|---|
+| Camera yaw / pitch (int16) | `0x8009B03A` / `0x8009B038` |
+| Camera position | `0x800CEFA0`, `0x800CEFA4`, `0x800CEFA8` |
+| Offset from straight behind Rascal | `0x8009B300` (12-bit angle) |
+| Preset offset selector | `0x8009B362`: 1→0x200, 2→0x400, 3→0x800, 4→0xC00, 5→0xE00, otherwise 0 |
+| Follow rate | `0x8009AFD4` (/256), kept between 0x40 and 0x80 |
+| Sine table | `0x80090610`, 4096 int16 entries |
+
+Each frame:
+1. `0x8009B300` eases 1/8 of the way toward the preset.
+2. The camera position moves around Rascal toward
+   `-(player_yaw + 0x8009B300)`, i.e. behind him plus the offset, at the
+   follow rate.
+3. Yaw and pitch are set to look at Rascal, using `FUN_8007AE88`
+   (`ratan2`). Yaw changes by at most 0x30 per frame and pitch by at most
+   0x60.
+
+No button rotates the camera in the original game: L1, L2, R1, R2 and Select
+were tested live.
 
 ## Implications for the mod plan
 
 - Presenting a DualShock (`[controller] default_mode = "analog"`) turns on
   native variable-speed, D-pad-mirrored movement with no mod code.
-- Movement is probably not camera-relative yet. The stick likely maps to
-  fixed screen or world axes the same way the D-pad does. Check this live
-  next.
+- Normal movement is tank controls (mode 1), and mode 0 cannot be reused.
+  Plan: each frame, before `PlayerMoveUpdate`, turn the yaw at `0x800C1672`
+  toward `(-camera_yaw - stick_angle) & 0xFFF` at a turn rate, and give the
+  game "forward" with the stick's distance from centre. The game keeps its
+  own speed, acceleration and animations.
+- Right-stick camera: add a manual offset to `0x8009B300`. On release, the
+  game's own easing toward the preset brings the camera back to its normal
+  follow angle. While the stick is held, apply the offset after the easing
+  step (an instruction hook in `CameraUpdate`) so the easing does not fight
+  it.
 - The 34% per-axis deadzone is a square, not a radial one, and it is large.
   Ape-style radial shaping would need either `anti_deadzone` tuning or
   patching `0x8009B3A0` / `0x8009B3A4`.

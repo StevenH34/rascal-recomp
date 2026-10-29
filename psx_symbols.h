@@ -16,9 +16,17 @@
 #define PSX_FN_StickCalibrate 0x8002B280u
 #define func_8002B280 StickCalibrate  /* alias */
 
-/* guessed: Analog speed from stick magnitude minus 0x2BC0 deadzone when 0x8009AE6E set */
+/* confirmed: Per-frame player movement; mode 0x8009AABC (1 = tank); analog speed live-verified */
 #define PSX_FN_PlayerMoveUpdate 0x8002D820u
 #define func_8002D820 PlayerMoveUpdate  /* alias */
+
+/* confirmed: Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at */
+#define PSX_FN_CameraUpdate 0x800492F8u
+#define func_800492F8 CameraUpdate  /* alias */
+
+/* guessed: Level setup; picks movement mode 0x8009AABC (1 tank default, 2 for some levels) */
+#define PSX_FN_LevelSetupMoveMode 0x8004BA34u
+#define func_8004BA34 LevelSetupMoveMode  /* alias */
 
 /* guessed: SYSTEM.CNF / EXE entry PC (probe seed) */
 #define PSX_FN_BootEntry 0x80078E58u
