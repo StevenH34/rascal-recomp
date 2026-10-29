@@ -102,8 +102,8 @@ regenerate).
 |---|---|---|
 | `0x8002D918` in `PlayerMoveUpdate` | `8F8400C4` | Movement: yaw, velocity, input word, stick values |
 | `0x80049424` in `CameraUpdate` | `A7820908` | Camera heading: replaces the stored offset in `v0`; right stick, R2, L2 presets, R3 |
-| `0x8004A890` in `CameraUpdate` | `8FA201B0` | Places the camera at its distance and height, before it is aimed |
-| `0x8004AF7C` in `CameraUpdate` | `8F830800` | Undoes the game's wall push, after the view is built |
+| `0x8004A890` in `CameraUpdate` | `8FA201B0` | Places the camera at its distance and height, before it is aimed; raises the aim point at Medium and Far |
+| `0x8004AF7C` in `CameraUpdate` | `8F830800` | Undoes the game's wall push and restores the aim point, after the view is built |
 
 **Gate.** The hooks act only in movement mode `0x8009AABC == 1`, with the
 analog flag `0x8009AE6E` set and no input lock (`0x8009B2D0`, a halfword) or
@@ -149,6 +149,14 @@ play and are unaffected.
   down (8,487 up per 12,000 back, the game's standing view), easing 1/4 of
   the way per update from where the mod last put it. Only half of Rascal's
   height above the ground counts, so jumps barely move it.
+- At Medium and Far, Rascal sits in the bottom third of the screen rather
+  than the centre: the mod sets the height of the point the game aims at
+  (its stack, `sp+0x1B4`, at `0x8004A890`) for the pitch that puts his
+  middle 70 of 120 lines below the centre, and puts the point back after
+  the view is built. The game's aim point leads him by about 5,000 along
+  the ground, so the pitch is worked out for Rascal himself. 80 lines
+  (the middle of the bottom third) cut off his feet at Medium. Near stays
+  centred.
 - After the game builds the view, the mod puts back the position the game's
   wall push moved. The camera can end up behind walls, which was judged
   fine; letting the push through misaligned the view and made turning

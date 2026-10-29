@@ -38,6 +38,13 @@
  * ground, 8,487 up at 12,000 back (about 35 degrees down). */
 #define RASCAL_CAMERA_RISE_NUM 8487
 #define RASCAL_CAMERA_RISE_DEN 12000
+/* Framing. The game projects at H = 256 (SetGeomScreen from 0x80019398)
+ * onto 240 lines, so the screen's half-height is 120. At Medium and Far the
+ * camera aims above Rascal so his middle (his position) sits
+ * RASCAL_FRAME_LINES below the centre, in the bottom third, rather than at
+ * the centre. Lower than 70 and Medium cuts off his feet. */
+#define RASCAL_SCREEN_H 256
+#define RASCAL_FRAME_LINES 70
 /* Camera swing to an L2/R2 preset: the share of the gap closed per update,
  * as 1/RASCAL_SWING_DIV (the game's own preset easing is 1/8), but never more
  * than RASCAL_SWING_MAX. */
@@ -113,6 +120,13 @@ void rascal_camera_place(int32_t *x, int32_t *z, int32_t px, int32_t pz,
  * Like the game's camera, only half of his height above the ground counts,
  * so jumps barely move it. */
 int32_t rascal_camera_y(int32_t player_y, int32_t ground_ref, int distance);
+
+/* Drop below the eye (Y down) for an aim point `aim_h` along the ground
+ * from the camera, so that a subject `drop` below the eye and `subject_h`
+ * along the ground shows `lines` below the screen centre. With `lines` 0
+ * and both at the same distance, the subject's own drop. */
+int32_t rascal_aim_drop(int32_t drop, int32_t subject_h, int32_t aim_h,
+                        int lines);
 
 /* Camera heading after one update of right stick X `rx` (0..255, 0x80
  * centred) at `speed` per update at full deflection. */

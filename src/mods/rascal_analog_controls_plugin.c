@@ -2,6 +2,7 @@
 #include "mod_plugins.h"
 #include "rascal_stick.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -55,6 +56,12 @@
 #define RASCAL_CAMERA_Z 0x800CEFA8u      /* word */
 #define RASCAL_CAMERA_ZONE 0x8009AFE4u   /* word; > 0 while a zone holds it */
 #define RASCAL_GROUND_REF 0x8009B418u    /* word; smoothed ground level */
+/* CameraUpdate aims at the point on its stack at sp+0x1B0/0x1B4/0x1B8 plus
+ * these X/Z shifts, pitching from 500 below the camera (movement mode 1). */
+#define RASCAL_AIM_TARGET_SP 0x1B0u
+#define RASCAL_AIM_SHIFT_X 0x80120DF0u   /* word */
+#define RASCAL_AIM_SHIFT_Z 0x80120DF8u   /* word */
+#define RASCAL_AIM_EYE_DROP 500
 #define RASCAL_PAD_BUTTONS 0x801BFD7Au   /* byte; active low, D-pad 0xF0 */
 #define RASCAL_PAD_R3 0x04u              /* in RASCAL_PAD_BUTTONS */
 #define RASCAL_PAD_BUTTONS_HI 0x801BFD7Bu /* byte; active low */
@@ -92,6 +99,10 @@ static int g_stored_offset = -1; /* offset stored last update, or -1 */
  * its own target in between. */
 static int g_placed;             /* nonzero once g_place_x/y/z are set */
 static int32_t g_place_x, g_place_y, g_place_z;
+/* Aim target Y the place hook raised, and its value before, put back once
+ * the view is built. 0: nothing to put back. */
+static uint32_t g_aim_y_addr;
+static int32_t g_aim_y;
 
 /* The mod leaves the game alone outside normal play: other movement modes,
  * input locks and the attract demo. */
@@ -227,6 +238,7 @@ static void rascal_reset_camera(void) {
 static void rascal_restored(void) {
     rascal_reset_camera();
     g_wrote_stick = 0;
+    g_aim_y_addr = 0;
 }
 
 /* CameraUpdate's L2/R2 presets: offset from behind Rascal. */
@@ -313,12 +325,44 @@ static void rascal_camera_hook(struct CPUState* cpu, uint32_t address) {
     cpu->gpr[2] = (uint32_t)g_stored_offset;
 }
 
+/* Distance along the ground from the camera the mod placed to (x, z). */
+static int32_t rascal_ground_distance(int32_t x, int32_t z) {
+    const double dx = (double)x - g_place_x;
+    const double dz = (double)z - g_place_z;
+    return (int32_t)sqrt(dx * dx + dz * dz);
+}
+
+/* At Medium and Far, raise the point the game is about to aim at so Rascal
+ * sits in the bottom third of the screen. That point leads him along the
+ * ground, so its height is set for the pitch that frames Rascal himself.
+ * Later CameraUpdate code reads the same stack word, so rascal_unpush_hook
+ * puts it back. */
+static void rascal_frame_low(struct CPUState* cpu) {
+    if (g_camera_distance == RASCAL_CAMERA_NEAR)
+        return;
+    const uint32_t target = cpu->gpr[29] + RASCAL_AIM_TARGET_SP;
+    const int32_t aim_h = rascal_ground_distance(
+        (int32_t)psx_mod_read_word(target) +
+            (int32_t)psx_mod_read_word(RASCAL_AIM_SHIFT_X),
+        (int32_t)psx_mod_read_word(target + 8) +
+            (int32_t)psx_mod_read_word(RASCAL_AIM_SHIFT_Z));
+    const int32_t subject_h =
+        rascal_ground_distance((int32_t)psx_mod_read_word(RASCAL_PLAYER_X),
+                               (int32_t)psx_mod_read_word(RASCAL_PLAYER_Z));
+    const int32_t drop = rascal_aim_drop(
+        (int32_t)psx_mod_read_word(RASCAL_PLAYER_Y) - g_place_y, subject_h,
+        aim_h, RASCAL_FRAME_LINES);
+    g_aim_y_addr = target + 4;
+    g_aim_y = (int32_t)psx_mod_read_word(target + 4);
+    psx_mod_write_word(target + 4,
+                       (uint32_t)(g_place_y + RASCAL_AIM_EYE_DROP + drop));
+}
+
 /* Keep the camera at its distance behind Rascal along the held heading, so
  * it neither lags far enough to be run under nor sits too close, and at the
- * matching height. Aiming stays the game's. Rooms with camera zones keep
- * the game's placement. */
+ * matching height. The game still aims it, at a raised point at Medium and
+ * Far. Rooms with camera zones keep the game's placement and aim. */
 static void rascal_place_hook(struct CPUState* cpu, uint32_t address) {
-    (void)cpu;
     (void)address;
     if (g_heading < 0 || !rascal_controls_active() || rascal_camera_zoned())
         return;
@@ -341,14 +385,18 @@ static void rascal_place_hook(struct CPUState* cpu, uint32_t address) {
     psx_mod_write_word(RASCAL_CAMERA_X, (uint32_t)g_place_x);
     psx_mod_write_word(RASCAL_CAMERA_Y, (uint32_t)g_place_y);
     psx_mod_write_word(RASCAL_CAMERA_Z, (uint32_t)g_place_z);
+    rascal_frame_low(cpu);
 }
 
 /* The game then pushes the camera away from nearby walls, after building
  * this frame's view from the placed position. The next frame would start
- * from the pushed spot and no longer match the view, so put it back. */
+ * from the pushed spot and no longer match the view, so put it back. The
+ * aim target goes back too. */
 static void rascal_unpush_hook(struct CPUState* cpu, uint32_t address) {
-    (void)cpu;
     (void)address;
+    if (g_aim_y_addr == cpu->gpr[29] + RASCAL_AIM_TARGET_SP + 4)
+        psx_mod_write_word(g_aim_y_addr, (uint32_t)g_aim_y);
+    g_aim_y_addr = 0;
     if (!g_placed || g_heading < 0 || !rascal_controls_active() ||
         rascal_camera_zoned())
         return;

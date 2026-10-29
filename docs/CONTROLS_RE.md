@@ -224,6 +224,14 @@ the view was not built for. `0x8004A890` (`8FA201B0`) is the first
 instruction after the position is final; `0x8004AF7C` (`8F830800`) the
 first after the wall loop.
 
+**Aiming.** After `0x8004A890` the camera aims at the point on the stack at
+`sp+0x1B0` / `0x1B4` / `0x1B8`, with `0x80120DF0` added to X and
+`0x80120DF8` to Z. Pitch is `ratan2` of that point's drop below the camera
+(below camera Y + 500 unless the movement mode is 2) over the distance
+along the ground. `sp+0x1B4` is read again after the wall loop
+(`0x8004B170`, `0x8004B32C`, `0x8004B730`). The projection is H = 256
+(`SetGeomScreen` called from `0x80019398`) on 240 lines.
+
 **Direction.** Camera yaw runs the opposite way to Rascal's (the "walk away
 from the camera" heading is `-camera_yaw`). Raising `0x8009B300` raises the
 camera yaw and turns the view to the right (live, with screenshots).

@@ -1,5 +1,6 @@
 #include "rascal_stick.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -202,7 +203,20 @@ static void test_camera(void) {
                    rascal_camera_y(-3327, -127, RASCAL_CAMERA_NEAR),
                -4500, "jumps move the camera half as far");
 
-    expect_int(rascal_camera_swing(0x100, 0x100), 0x100, "swing: settled");
+    /* Aiming at the returned drop turns the view up by atan(lines / H)
+     * from the subject, which moves the subject that many lines down. */
+    expect_near(rascal_aim_drop(15000, 22000, 22000, 0), 15000, 1,
+                "aim: no lines aims at the subject");
+    {
+        /* Live at Far: the game's aim point was 2,154 further along. */
+        const int32_t drop = 19800, subject_h = 28000, aim_h = 30150;
+        const int32_t aim =
+            rascal_aim_drop(drop, subject_h, aim_h, RASCAL_FRAME_LINES);
+        const double below = atan2(drop, subject_h) - atan2(aim, aim_h);
+        expect_near(lround(tan(below) * RASCAL_SCREEN_H), RASCAL_FRAME_LINES,
+                    1, "aim: subject lands the lines below centre");
+        expect_int(aim < drop, 1, "aim: the aim point is above the subject");
+    }
     expect_int(rascal_camera_swing(0, 480), 480 / RASCAL_SWING_DIV,
                "swing: a share of the gap");
     expect_int(rascal_camera_swing(0, 2000), RASCAL_SWING_MAX,

@@ -140,6 +140,14 @@ int32_t rascal_camera_y(int32_t player_y, int32_t ground_ref, int distance) {
                             RASCAL_CAMERA_RISE_DEN);
 }
 
+int32_t rascal_aim_drop(int32_t drop, int32_t subject_h, int32_t aim_h,
+                        int lines) {
+    /* Pitch down to the subject, less atan(lines / H). */
+    const double pitch = atan2((double)drop, (double)subject_h) -
+                         atan2((double)lines, (double)RASCAL_SCREEN_H);
+    return (int32_t)lround(aim_h * tan(pitch));
+}
+
 int rascal_camera_turn(int heading, int rx, int speed) {
     int dx = rx - 0x80;
     if (dx < -127)
