@@ -96,7 +96,7 @@ static void test_game_stick_y(void) {
 }
 
 static void test_move_step(void) {
-    RascalMoveIn in = {0, 0, 0, 3410, 0};
+    RascalMoveIn in = {0, 0, 0, 3410, 0, 0};
     RascalMoveOut out;
 
     rascal_move_step(&in, &out);
@@ -136,6 +136,18 @@ static void test_move_step(void) {
     in.yaw = (in.view_yaw + 2048) & 0xFFF;
     rascal_move_step(&in, &out);
     expect_int(out.turned, -RASCAL_TURN_STEP, "D-pad reverses at the stick's rate");
+    /* ...all the way round, not curving the last quarter turn. */
+    updates = 1;
+    while (out.yaw != in.view_yaw && updates < 40) {
+        in.yaw = out.yaw;
+        in.sharp = out.sharp;
+        rascal_move_step(&in, &out);
+        expect_int(out.turned, -RASCAL_TURN_STEP, "D-pad reversal keeps the stick's rate");
+        updates++;
+    }
+    expect_int(updates, 2048 / RASCAL_TURN_STEP, "D-pad reversal takes 8 updates");
+    expect_int(out.sharp, 0, "sharp turn ends at the target");
+    in.sharp = 0;
 
     expect_int(rascal_start_push(0, 32767), RASCAL_START_PUSH, "push from rest");
     expect_int(rascal_start_push(0, 16384), RASCAL_START_PUSH / 2,
@@ -146,8 +158,8 @@ static void test_move_step(void) {
 
     /* A held D-pad diagonal folds into the same heading and strength as
      * the stick (the D-pad's turn rate is checked above). */
-    RascalMoveIn stick = {23170, 23170, 0, 0, 0},
-                 dpad = {32767, 32767, 0, 0, 0};
+    RascalMoveIn stick = {23170, 23170, 0, 0, 0, 0},
+                 dpad = {32767, 32767, 0, 0, 0, 0};
     RascalMoveOut a, b;
     rascal_move_step(&stick, &a);
     rascal_move_step(&dpad, &b);

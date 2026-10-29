@@ -93,6 +93,7 @@ void rascal_move_step(const RascalMoveIn *in, RascalMoveOut *out) {
     out->yaw = in->yaw & 0xFFF;
     out->active = strength > 0;
     out->turned = 0;
+    out->sharp = 0;
     out->stick_y = 0;
     out->strength = strength;
     if (!out->active)
@@ -102,11 +103,18 @@ void rascal_move_step(const RascalMoveIn *in, RascalMoveOut *out) {
         in->view_yaw, rascal_stick_angle(in->stick_x, in->stick_y));
     int step = RASCAL_TURN_STEP;
     if (in->dpad) {
+        /* A D-pad press asking for more than RASCAL_DPAD_CURVE turns at the
+         * stick's rate all the way round, rather than curving the last part
+         * of it; smaller changes curve. */
         const int gap = rascal_angle_diff(out->yaw, target);
-        if (gap >= -RASCAL_DPAD_CURVE && gap <= RASCAL_DPAD_CURVE)
+        out->sharp = in->sharp || gap < -RASCAL_DPAD_CURVE ||
+                     gap > RASCAL_DPAD_CURVE;
+        if (!out->sharp)
             step = RASCAL_DPAD_TURN_STEP;
     }
     out->yaw = rascal_turn_toward(out->yaw, target, step);
+    if (out->yaw == target)
+        out->sharp = 0;
     out->turned = rascal_angle_diff(in->yaw & 0xFFF, out->yaw);
     out->stick_y = rascal_game_stick_y(strength);
 }

@@ -2,6 +2,7 @@
 #include "mod_plugins.h"
 #include "rascal_stick.h"
 
+#include <stdio.h>
 #include <string.h>
 
 /*
@@ -61,6 +62,7 @@
 #define RASCAL_FORWARD_SPEED 0x8009B414u /* half; last update's speed */
 #define RASCAL_CAMERA_OFFSET 0x8009B300u /* half; 12-bit, behind Rascal = 0 */
 #define RASCAL_CAMERA_PRESET 0x8009B362u /* half; stepped by L2/R2 */
+#define RASCAL_PAD_STATUS 0x801BFD78u    /* byte; 0xFF: the read failed */
 #define RASCAL_PAD_ID 0x801BFD79u        /* byte; port 1 controller id */
 #define RASCAL_PAD_RX 0x801BFD7Cu        /* byte; right stick X, 0x80 centre */
 #define RASCAL_PAD_ID_DUALSHOCK 0x70u
@@ -73,6 +75,14 @@
  * off would not load with it on. A load or rewind is caught instead by the
  * offset no longer being the one this hook last stored. */
 static int g_heading = -1;       /* yaw the camera sits behind, or -1 */
+static int g_sharp_turn;         /* a D-pad turn over 90 degrees is under way */
+/* The last real stick reading, and the stick Y this hook last wrote. When
+ * a pad read fails, PadReadPort1 leaves the stick values alone, so they
+ * still hold this hook's own "straight ahead"; steering from those would
+ * turn Rascal back toward the camera heading. */
+static int32_t g_real_x, g_real_y;
+static int g_wrote_stick;
+static int32_t g_wrote_y;
 static int g_swing_to = -1;      /* L2/R2 heading being swung to, or -1 */
 static int g_last_preset = -1;
 static int g_stored_offset = -1; /* offset stored last update, or -1 */
@@ -132,12 +142,23 @@ static void rascal_move_hook(struct CPUState* cpu, uint32_t address) {
     RascalMoveOut out;
     in.stick_x = (int32_t)psx_mod_read_word(RASCAL_STICK_X);
     in.stick_y = (int32_t)psx_mod_read_word(RASCAL_STICK_Y);
+    if (psx_mod_read_byte(RASCAL_PAD_STATUS) == 0xFFu ||
+        (g_wrote_stick && in.stick_x == 0 && in.stick_y == g_wrote_y)) {
+        in.stick_x = g_real_x;
+        in.stick_y = g_real_y;
+    } else {
+        g_real_x = in.stick_x;
+        g_real_y = in.stick_y;
+    }
     in.view_yaw = rascal_view_yaw();
     in.yaw = (int16_t)psx_mod_read_half(RASCAL_PLAYER_YAW);
     /* The game folds a held D-pad into the stick; the raw pad tells them
      * apart. */
     in.dpad = (psx_mod_read_byte(RASCAL_PAD_BUTTONS) & 0xF0u) != 0xF0u;
+    in.sharp = g_sharp_turn;
     rascal_move_step(&in, &out);
+    g_sharp_turn = out.sharp;
+    g_wrote_stick = out.active;
     if (!out.active)
         return;
 
@@ -148,6 +169,7 @@ static void rascal_move_hook(struct CPUState* cpu, uint32_t address) {
                        (input & ~RASCAL_DPAD_BITS) | RASCAL_DPAD_UP);
     psx_mod_write_word(RASCAL_STICK_X, 0u);
     psx_mod_write_word(RASCAL_STICK_Y, (uint32_t)out.stick_y);
+    g_wrote_y = out.stick_y;
     psx_mod_write_half(RASCAL_PLAYER_YAW, (uint16_t)out.yaw);
 
     /* The game keeps velocity in world space and brakes whatever is not
@@ -177,6 +199,13 @@ static void rascal_reset_camera(void) {
     g_last_preset = -1;
     g_stored_offset = -1;
     g_placed = 0;
+}
+
+/* After a load or rewind, forget the stick state of the old timeline. */
+static void rascal_restored(void) {
+    rascal_reset_camera();
+    g_wrote_stick = 0;
+    g_sharp_turn = 0;
 }
 
 /* CameraUpdate's L2/R2 presets: offset from behind Rascal. */
@@ -308,6 +337,17 @@ static void rascal_unpush_hook(struct CPUState* cpu, uint32_t address) {
     psx_mod_write_word(RASCAL_CAMERA_Z, (uint32_t)g_place_z);
 }
 
+/* Debug server: {"cmd":"mod_cmd","name":"rascal.state"}. */
+static int rascal_state_command(const char* args, char* reply, int cap) {
+    (void)args;
+    snprintf(reply, (size_t)cap,
+             "heading=%d swing_to=%d last_preset=%d stored_offset=%d placed=%d "
+             "distance=%d",
+             g_heading, g_swing_to, g_last_preset, g_stored_offset, g_placed,
+             g_camera_distance);
+    return 0;
+}
+
 static int rascal_option_is(const char* option_id, const char* value) {
     char text[16];
     return psx_mod_current_option_value(option_id, text, sizeof(text)) &&
@@ -326,10 +366,11 @@ static void rascal_activate(void) {
 }
 
 PSX_MOD_CONSTRUCTOR(rascal_register_analog_controls_plugin) {
+    (void)psx_mod_register_command("rascal.state", rascal_state_command);
     (void)psx_mod_register_activation_plugin("rascal.analog-controls",
                                              rascal_activate);
     (void)psx_mod_register_savestate_plugin("rascal.analog-controls",
-                                            rascal_reset_camera);
+                                            rascal_restored);
     (void)psx_mod_register_instruction_plugin(
         "rascal.analog-controls", RASCAL_MOVE_HOOK_PC, RASCAL_MOVE_HOOK_WORD,
         rascal_move_hook);

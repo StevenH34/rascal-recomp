@@ -84,11 +84,13 @@ typedef struct RascalMoveIn {
     int view_yaw;             /* yaw from the camera toward Rascal */
     int yaw;                  /* Rascal's yaw, 0x800C1672 */
     int dpad;                 /* nonzero: the D-pad is steering */
+    int sharp;                /* last update's RascalMoveOut.sharp */
 } RascalMoveIn;
 
 typedef struct RascalMoveOut {
     int active;      /* 0: stick at centre, leave the game's input alone */
     int yaw;         /* new yaw, 12-bit */
+    int sharp;       /* a D-pad turn over RASCAL_DPAD_CURVE is under way */
     int turned;      /* signed yaw change this update */
     int32_t stick_y; /* stick Y for the game; stick X is always 0 */
     int strength;    /* Q15 stick strength */
