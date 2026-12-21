@@ -1,0 +1,41 @@
+format_version = 5
+id = "rascal.enhancement.analog-controls"
+version = "1.0.0"
+name = "Rascal Analog Controls"
+author = "StevenH34"
+description = "Camera-relative analog movement on the left stick, and a free camera on the right stick."
+resolver = "declarative"
+save_compatibility = "shared"
+
+# The disc digest is pinned in Phase 4 (docs/ANALOG_CONTROLS_PLAN.md).
+[[target]]
+game_id = "SLUS-00542"
+
+[[feature]]
+id = "analog-controls"
+name = "Analog Controls"
+description = "The left stick moves Rascal relative to the camera, with variable speed; the D-pad does not move him. The right stick turns the camera and raises or lowers it, and pressing it (R3) puts the camera back behind Rascal. Walls bring the camera closer. L2 and R2 do nothing in play. Needs the controller in Analog mode."
+group = "Gameplay"
+default_enabled = false
+
+[[option]]
+feature = "analog-controls"
+id = "invert-camera-x"
+label = "Invert camera X"
+description = "Push the right stick left to turn the view right."
+group = "Gameplay"
+type = "boolean"
+default = "false"
+
+[[option]]
+feature = "analog-controls"
+id = "invert-camera-y"
+label = "Invert camera Y"
+description = "Push the right stick up to lower the camera."
+group = "Gameplay"
+type = "boolean"
+default = "false"
+
+[[plugin]]
+feature = "analog-controls"
+id = "rascal.analog-controls"

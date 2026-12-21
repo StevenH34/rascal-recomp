@@ -33,6 +33,20 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
+# Analog-controls mod hooks (src/mods/rascal_analog_controls_plugin.c):
+# 0x8002D918 = first movement-mode read in PlayerMoveUpdate,
+# 0x8002FA94 = PlayerMoveUpdate's epilogue, which every path passes,
+# 0x800492F8 = CameraUpdate's entry,
+# 0x8002DA84, 0x8002F8B8 = returns from its two calls,
+# 0x80048F58 = camera setup at every room load.
+# Splash-skip mod hooks (src/mods/rascal_skip_splash_plugin.c):
+# 0x80077380 = splash frame drawing, 0x800779CC, 0x80077B98 = ends of the two
+# loops that hold a splash screen.
+mod_instruction_sites = [
+  "0x8002D918", "0x8002FA94", "0x800492F8", "0x8002DA84", "0x8002F8B8",
+  "0x80048F58",
+  "0x80077380", "0x800779CC", "0x80077B98",
+]
 
 [runtime]
 window_title = "Rascal Recompiled"

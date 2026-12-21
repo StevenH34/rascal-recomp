@@ -1,0 +1,67 @@
+================================================================
+GHIDRA SETUP — Rascal (rascal-recomp)
+================================================================
+
+Goal: import the Rascal (USA) boot executable into Ghidra so
+functions, labels and data layouts can feed ../symbols.toml and
+../seeds/.
+
+Game:    Rascal (USA)
+Serial:  SLUS-00542
+Ghidra:  12.1.4 (C:\tools\ghidra_12.1.4_PUBLIC, or set GHIDRA_HOME)
+
+----------------------------------------------------------------
+Quick start (headless)
+----------------------------------------------------------------
+  tools/ghidra.ps1 import                  # build ghidra/projects/Rascal
+  tools/ghidra.ps1 functions <addr>...     # -> ghidra/reports/functions.txt
+  tools/ghidra.ps1 refs <addr>...          # -> ghidra/reports/refs.txt
+
+`import` strips the 2048-byte PS-EXE header from disc/SLUS_005.42
+into ghidra/SLUS_005.42_no_header.bin, imports it as a raw binary,
+and runs scripts/RascalImportSetup.java before auto-analysis.
+Re-running it replaces the program, discarding manual edits.
+
+----------------------------------------------------------------
+Load / memory layout
+----------------------------------------------------------------
+  Language:      MIPS:LE:32:default (R3000A; GTE ops show as cop2)
+  Load address:  0x80010000   <-- file offset 0 of the headerless dump
+  Entry point:   0x80078E58
+  Text size:     0x0008B000   (ends at 0x8009B000)
+  $gp:           0x8009A9F8   (the header says 0; set by startup code
+                               at 0x80078ED8)
+  BSS:           0x8009AD50 - 0x801C3468 (zeroed by startup code)
+  Stack:         0x801FFFF0
+
+RascalImportSetup.java also:
+  - maps 0x8009B000-0x801FFFFF ("ram_bss") and the 1 KB scratchpad
+    at 0x1F800000 as uninitialized blocks, so references to globals
+    resolve;
+  - creates a function at every start in seeds/ghidra_funcs.txt;
+  - names every BIOS call stub (li t2,0xA0/B0/C0 ; jr t2 ;
+    li t1,N) as bios_<name>, e.g. bios_OutdatedPadGetButtons.
+
+----------------------------------------------------------------
+GUI use
+----------------------------------------------------------------
+After `import`, open ghidra/projects/Rascal.gpr in Ghidra. Close
+the GUI before running the headless commands; they need the
+project lock.
+
+GhidraMCP is installed in the user's Ghidra extensions and can be
+enabled from the GUI for interactive use.
+
+----------------------------------------------------------------
+Feeding results back
+----------------------------------------------------------------
+- Confirmed functions/globals: add to ../symbols.toml, then run
+  `python3 tools/sync_symbols.py` to regenerate psx_symbols.h.
+- New function starts for the recompiler: ../seeds/ghidra_funcs.txt.
+
+----------------------------------------------------------------
+Version control
+----------------------------------------------------------------
+Tracked:      instructions.txt, scripts/
+Not tracked:  projects/ (Ghidra database), reports/ (decompiled
+              game code), *.bin (derived from the game EXE)

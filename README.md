@@ -39,12 +39,51 @@ Current release: **[v0.1.0](https://github.com/StevenH34/rascal-recomp/releases/
 | Audio / music | Yes |
 | Memory card saves | TBD |
 | Save states | TBD |
-| Controllers | TBD |
+| Controllers | Yes |
 | Full playthrough | TBD |
 
 ## Modern enhancements
 
-_None yet._
+The release includes these optional mods from psxrecomp. All are off by
+default; turn them on in the launcher. They have not been tested individually
+with Rascal.
+
+| Mod | What it does |
+|---|---|
+| Internal Resolution | Renders the 3D picture at 720p up to 8K |
+| PGXP Precision | Reduces polygon wobble and texture warping; needs 720p or higher |
+| HD Texture Packs | Loads replacement textures (none included) |
+| Image Filtering | Smooth or sharp scaling, texture and FMV filtering |
+| CRT Filter | CRT colors and scanlines |
+| Bezel Artwork | Shows your own image in the black borders |
+| Enhanced Audio | Mixes the console's audio at higher precision |
+| CD Speed | Shortens loads by speeding up the emulated CD drive; high values can cause problems |
+| Fast Loading | Older load speed-up, kept for compatibility |
+| Rewind | Steps back to an earlier moment (F8, or Select + R3) |
+| 8 MB Main RAM | Extra memory for patches that need it |
+
+### Analog controls
+
+_In development: not included in v0.1.0. It will ship in a later release._
+
+Rascal normally uses tank controls: left and right turn him, up and down walk.
+This mod replaces them with movement relative to the camera, and gives you
+control of the camera.
+
+| Input | Action |
+|---|---|
+| Left stick | Moves Rascal relative to the camera; push further to go faster |
+| Right stick left / right | Turns the camera |
+| Right stick up / down | Raises or lowers the camera |
+| R3 (right stick click) | Puts the camera back behind Rascal |
+
+- The mod is off by default. Turn on **Analog Controls** in the launcher's mods,
+  and set the controller to Analog mode.
+- **Invert camera X** and **Invert camera Y** options are available.
+- In normal walking, the D-pad, L2 and R2 do nothing. The D-pad still works in
+  menus.
+- You need a gamepad with two sticks. The launcher does not offer Analog mode
+  when the keyboard is selected.
 
 ## Disc requirements
 
@@ -111,6 +150,28 @@ is saved to `settings.toml` next to the executable and takes priority over
 Memory cards are stored in the `saves/` folder next to the executable, as
 `card1.mcd` and `card2.mcd`. They are standard 128 KB raw PS1 memory card
 images, so they also work in emulators that use raw `.mcd` cards.
+
+### Save states
+
+A save state stores the whole game at that moment, so you can save anywhere and
+return to the exact spot. There are 12 slots. Press **F7**, or **Select + R1**
+on a gamepad (Back + RB), to pause the game and open the save state menu.
+
+| Action | Keyboard | Gamepad (Xbox layout) |
+|---|---|---|
+| Choose a slot | Arrow keys, or `1`-`9`, `0`, `-`, `=` for slots 1-12 | D-pad or left stick |
+| Save | S or Shift + Enter | X |
+| Load | L or Enter | A |
+| Close the menu | Esc or F7 | B |
+
+Saving to a used slot replaces it without asking. You can change both shortcuts
+in the launcher's hotkey settings.
+
+Save states are stored in `saves/openbios/` next to the executable, or in a
+separate folder if you use a retail BIOS. A state only loads under the BIOS it
+was made with, and may stop loading after you update the game or change mods
+such as 8 MB Main RAM. Keep your real progress in memory card saves (see
+[Saves](#saves)).
 
 <!-- retcomm-readme-launcher -->
 ## Retro Launcher

@@ -1,0 +1,22 @@
+format_version = 5
+id = "rascal.enhancement.skip-splash"
+version = "1.0.0"
+name = "Rascal Skip Splash Screens"
+author = "StevenH34"
+description = "Press Start to skip the splash screens shown before the intro movie."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-00542"
+
+[[feature]]
+id = "skip-splash"
+name = "Skip Splash Screens"
+description = "Start skips the splash screen being shown; hold it to skip them all. Without this, the first screen cannot be skipped and the logos ignore Start for about four seconds."
+group = "Gameplay"
+default_enabled = true
+
+[[plugin]]
+feature = "skip-splash"
+id = "rascal.skip-splash"

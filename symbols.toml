@@ -9,3 +9,150 @@ name = "BootEntry"
 emit = false
 status = "guessed"
 note = "SYSTEM.CNF / EXE entry PC (probe seed)"
+
+[[func]]
+pc = 0x80019338
+name = "GameMain"
+emit = false
+status = "confirmed"
+note = "main(); called from BootEntry; calls InitTap/StartTap during init"
+
+[[func]]
+pc = 0x80029AF8
+name = "PadReadPort1"
+emit = false
+status = "confirmed"
+note = "Decodes port 1 TAP buffer 0x801BFD78; DualShock -> stick X/Y at 0x8009B0A4/B0B0 (live-verified)"
+
+[[func]]
+pc = 0x8002B280
+name = "StickCalibrate"
+emit = false
+status = "confirmed"
+note = "Stick recentre/rescale from 0x8009AA80..AA94; values are identity and their only writer, 0x8002B248, is never called, so a no-op"
+
+[[func]]
+pc = 0x8002D820
+name = "PlayerMoveUpdate"
+emit = false
+status = "confirmed"
+note = "Per-frame player movement; mode 0x8009AABC (1 = tank); mode 1 steers from the direction bits of 0x8009B2FC, the stick only scales speed (live). First mode read after the door logic: 0x8002D918"
+
+[[func]]
+pc = 0x80090228
+name = "InitTap"
+emit = false
+status = "confirmed"
+note = "Sony libtap 3.0 InitTAP(buf1, len1, buf2, len2); prints 'PS-X Control TAP Driver'"
+
+[[func]]
+pc = 0x800902F0
+name = "StartTap"
+emit = false
+status = "guessed"
+note = "libtap StartTAP: hooks the VBlank pad poll (SysEnqIntRP)"
+
+[[func]]
+pc = 0x80048F58
+name = "CameraSetup"
+emit = false
+status = "confirmed"
+note = "Every room load: sets the camera height 0x8009B114 and distance 0x8009B050, from *(0x80127528) if the level has its own"
+
+[[func]]
+pc = 0x800492F8
+name = "CameraUpdate"
+emit = false
+status = "confirmed"
+note = "Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at. Eased offset stored by sh v0 at 0x80049424"
+
+[[func]]
+pc = 0x8004BA34
+name = "LevelSetupMoveMode"
+emit = false
+status = "guessed"
+note = "Level setup; picks movement mode 0x8009AABC (1 tank default, 2 for some levels)"
+
+[[func]]
+pc = 0x8001AB08
+name = "FrameFlip"
+emit = false
+status = "confirmed"
+note = "End of every frame, gameplay included (live): draw-buffer swap at 0x8009AFEC, PadUpdate, StickCalibrate. D-pad scrolls an image only while 0x8009B1E4 != 0"
+
+[[func]]
+pc = 0x8002A184
+name = "PadUpdate"
+emit = false
+status = "confirmed"
+note = "Per-frame pad poll (from FrameFlip): PadReadPort1 -> 0x8009B2FC (previous at 0x8009AE64); while 0x8009AAA0 == 2 it replays demo input from PAD.BIN instead"
+
+[[func]]
+pc = 0x8007992C
+name = "SquareRoot0"
+emit = false
+status = "confirmed"
+note = "libgte SquareRoot0: GTE LZCS + table at 0x80093E10"
+
+[[func]]
+pc = 0x8007AE88
+name = "ratan2"
+emit = false
+status = "confirmed"
+note = "libgte ratan2(y, x) -> 4096-per-turn angle"
+
+[[func]]
+pc = 0x8001A77C
+name = "FrameLoop"
+emit = false
+status = "guessed"
+note = "Gameplay frame driver called from GameMain's loop; sets 0x8009AFB0 (catch-up frame) and calls GameFrame. Ghidra cannot decompile its body"
+
+[[func]]
+pc = 0x80022E58
+name = "GameFrame"
+emit = false
+status = "confirmed"
+note = "Per-frame game logic: L2/R2 step camera preset 0x8009B362; runs PlayerMoveUpdate once, twice when 0x8009AFB0 == 1"
+
+[[func]]
+pc = 0x8002C524
+name = "PlayerDoorUpdate"
+emit = false
+status = "guessed"
+note = "First call in PlayerMoveUpdate; door/transition sequences that can set mode 4 and lock flag 0x8009B2D0 mid-frame"
+
+[[func]]
+pc = 0x8003D5B8
+name = "ObjectScriptUpdate"
+emit = false
+status = "guessed"
+note = "Per-object script commands, called from GameFrame; command 0xC is a path ride that forces movement mode 3 and steers with left/right"
+
+[[func]]
+pc = 0x80077C74
+name = "ShowSplashScreens"
+emit = false
+status = "confirmed"
+note = "Boot, before the intro movie (ANIM.EXE): shows final, plogo, ttlogo and hensons.bgr in turn"
+
+[[func]]
+pc = 0x80077850
+name = "SplashFadeHold"
+emit = false
+status = "confirmed"
+note = "(seconds, kind): fade in, hold, fade out. Kind 3 (first splash screen) never reads the pad; the others end on Start"
+
+[[func]]
+pc = 0x80077A94
+name = "SplashLogo"
+emit = false
+status = "confirmed"
+note = "Company logo: fade in, hold up to 500 frames, fade out. Start ends the hold, but only after 250 frames"
+
+[[func]]
+pc = 0x80077380
+name = "SplashDrawFrame"
+emit = false
+status = "confirmed"
+note = "One frame of a full-screen picture, for SplashFadeHold and SplashLogo"
