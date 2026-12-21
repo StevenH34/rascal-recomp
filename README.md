@@ -44,13 +44,13 @@ Current release: **[v0.1.0](https://github.com/StevenH34/rascal-recomp/releases/
 
 ## Modern enhancements
 
-The release includes these optional mods from psxrecomp. All are off by
-default; turn them on in the launcher. They have not been tested individually
-with Rascal.
+The release includes these optional mods from psxrecomp. Internal Resolution is
+on at 4x by default; the rest are off. Change them in the launcher. They have
+not been tested individually with Rascal.
 
 | Mod | What it does |
 |---|---|
-| Internal Resolution | Renders the 3D picture at 720p up to 8K |
+| Internal Resolution | Renders the 3D picture at up to 32 times the original resolution (4x by default) |
 | PGXP Precision | Reduces polygon wobble and texture warping; needs 720p or higher |
 | HD Texture Packs | Loads replacement textures (none included) |
 | Image Filtering | Smooth or sharp scaling, texture and FMV filtering |

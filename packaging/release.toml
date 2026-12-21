@@ -11,6 +11,8 @@ mode = "none"
 [diagnostics]
 game_id = "SLUS-00542"
 package_id = "rascal.diagnostics"
+# The framework's HD Texture Packs mod ships too; the audit refuses it unless told.
+allow_hd_textures = true
 
 [payload]
 start_here = "packaging/release/START_HERE.txt"
