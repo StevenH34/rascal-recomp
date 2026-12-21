@@ -40,7 +40,7 @@
 #define CAMERA_AFTER_1_WORD 0x0800BEA5u
 #define CAMERA_AFTER_2_PC 0x8002F8B8u
 #define CAMERA_AFTER_2_WORD 0x0C01201Cu
-/* Camera setup at level start: its first instruction. */
+/* Camera setup, at every room load: its first instruction. */
 #define CAMERA_SETUP_PC 0x80048F58u
 #define CAMERA_SETUP_WORD 0x27BDFF40u
 
@@ -106,6 +106,10 @@ static int g_r3_down;
 
 static int g_active; /* steering this update */
 
+/* Nonzero from rascal_move_before to rascal_move_after, while the game has
+ * changed values. */
+static int g_holding_snapshots;
+
 /* What rascal_move_after puts back. */
 static int g_move_patched;
 static uint32_t g_saved_input, g_saved_stick_x, g_saved_stick_y;
@@ -142,6 +146,28 @@ static void read_pad(void) {
     const int dualshock = (psx_mod_read_byte(PAD_ID) & 0xF0u) == 0x70u;
     for (uint32_t i = 0; i < 4; i++)
         g_sticks[i] = dualshock ? psx_mod_read_byte(PAD_RX + i) : 0x80u;
+}
+
+/* A save state or rewind snapshot taken between the hooks would keep the
+ * changed values for good: the hook that puts them back does not know them
+ * after a load, and does not run at all with the mod off. The runtime takes
+ * no snapshot while a function replacement is live, and tries again soon
+ * after, so count as one for that long. */
+static void hold_snapshots(void) {
+    if (g_holding_snapshots)
+        return;
+    psx_mod_function_replacement_restore_depth(
+        psx_mod_function_replacement_depth() + 1u);
+    g_holding_snapshots = 1;
+}
+
+static void release_snapshots(void) {
+    if (!g_holding_snapshots)
+        return;
+    g_holding_snapshots = 0;
+    const uint32_t depth = psx_mod_function_replacement_depth();
+    if (depth > 0u)
+        psx_mod_function_replacement_restore_depth(depth - 1u);
 }
 
 static void save_input(uint32_t input) {
@@ -182,6 +208,7 @@ static void rascal_move_before(struct CPUState* cpu, uint32_t address) {
     (void)cpu;
     (void)address;
     psx_mod_counter_add("rascal.analog.move_before", 1);
+    hold_snapshots();
     g_move_patched = 0;
     g_spin = 0;
 
@@ -260,6 +287,7 @@ static void rascal_move_before(struct CPUState* cpu, uint32_t address) {
 static void rascal_move_after(struct CPUState* cpu, uint32_t address) {
     (void)cpu;
     (void)address;
+    release_snapshots(); /* none is taken before this hook returns */
     if (!g_move_patched)
         return;
     g_move_patched = 0;
@@ -364,11 +392,14 @@ static void rascal_camera_after(struct CPUState* cpu, uint32_t address) {
 static void rascal_camera_setup(struct CPUState* cpu, uint32_t address) {
     (void)cpu;
     (void)address;
-    rascal_camera_home(&g_camera);
+    /* Rascal can appear close to where he was, so do not leave it to
+     * rascal_camera_update to notice the new room. */
+    rascal_boom_stop(&g_boom);
+    rascal_camera_load_room(&g_camera, read_int(LEVEL_NUMBER));
 }
 
-/* A state can be saved, or rewound to, in the middle of CameraUpdate, with
- * the level's camera height and distance still scaled. Only a level start
+/* States from before hold_snapshots can be from the middle of CameraUpdate,
+ * with the level's camera height and distance still scaled. Only a room load
  * sets them, so put back what it would have set (0x80048F58). */
 static void repair_level_camera(void) {
     uint32_t height = 0x2A80u, distance = 0x6CC0u;
@@ -390,6 +421,7 @@ static void repair_level_camera(void) {
 }
 
 static void reset_state(void) {
+    release_snapshots();
     rascal_move_reset(&g_move);
     rascal_boom_stop(&g_boom);
     g_active = 0;
@@ -403,6 +435,7 @@ static void reset_state(void) {
 static void rascal_restored(void) {
     reset_state();
     rascal_camera_enter(&g_camera);
+    g_camera.level = read_int(LEVEL_NUMBER);
     repair_level_camera();
 }
 
@@ -444,6 +477,7 @@ PSX_MOD_CONSTRUCTOR(rascal_register_analog_controls_plugin) {
     static const char id[] = "rascal.analog-controls";
     (void)psx_mod_register_command("rascal.state", rascal_state_command);
     (void)psx_mod_register_activation_plugin(id, rascal_activate);
+    (void)psx_mod_register_session_reset_plugin(id, release_snapshots);
     (void)psx_mod_register_savestate_plugin(id, rascal_restored);
     (void)psx_mod_register_instruction_plugin(
         id, MOVE_BEFORE_PC, MOVE_BEFORE_WORD, rascal_move_before);

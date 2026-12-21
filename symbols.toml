@@ -57,7 +57,7 @@ pc = 0x80048F58
 name = "CameraSetup"
 emit = false
 status = "confirmed"
-note = "Level start: sets the camera height 0x8009B114 and distance 0x8009B050, from *(0x80127528) if the level has its own"
+note = "Every room load: sets the camera height 0x8009B114 and distance 0x8009B050, from *(0x80127528) if the level has its own"
 
 [[func]]
 pc = 0x800492F8

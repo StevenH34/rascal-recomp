@@ -153,11 +153,11 @@ Agreed on 2026-12-21:
 | `0x800492F8` | `27BDFE50` | Before the camera: heading, height, distance; mask L2; place the camera |
 | `0x8002DA84` | `0800BEA5` | After the first camera call: put those back, place it again |
 | `0x8002F8B8` | `0C01201C` | The same after the second camera call |
-| `0x80048F58` | `27BDFF40` | Level start: camera height back to default |
+| `0x80048F58` | `27BDFF40` | Room load: start a new room; in a new level, camera height back to default |
 
-Two hooks in the plan were not needed. A new room is recognised by Rascal
-moving more than 200 units in one update, so the room load (`0x800545E4`) has
-none. L2 and R2 are switched off by writing 0 to the preset `0x8009B362`, which
+Two hooks in the plan were not needed. A new room is recognised by the camera
+setup, which every room load runs, or by Rascal moving more than 200 units in
+one update, so the room load (`0x800545E4`) has none. L2 and R2 are switched off by writing 0 to the preset `0x8009B362`, which
 only `0x8004930C` in the camera reads.
 
 **Files** in `src/mods/`:
@@ -192,10 +192,13 @@ Y, both off.
 **Save states and rewind.** All mod state is plain plugin variables: guest
 memory from `psx_mod_alloc_guest_memory` would change the save-state layout,
 so states saved with the mod off would not load with it on. After a load or
-rewind the mod takes the camera over from where it is. A snapshot can land in
-the middle of the camera's update, with the level's camera height and distance
-(`0x8009B114`, `0x8009B050`) still changed; the mod then works them out again
-from the level's own source (counter `rascal.analog.level_camera_repaired`).
+rewind the mod takes the camera over from where it is. No snapshot is taken
+between the first and last movement hook, while the game sees changed values:
+the mod raises the runtime's function-replacement depth for that long, and the
+runtime tries again right after. States made before this can still hold a
+changed camera height and distance (`0x8009B114`, `0x8009B050`); the mod works
+them out again from the level's own source (counter
+`rascal.analog.level_camera_repaired`).
 
 **Debugging.** `{"cmd":"mod_cmd","name":"rascal.state"}` on the debug server
 reports whether the mod acts, the camera's heading and height, the direction
@@ -239,8 +242,9 @@ Left:
 - The reference played the camera boom in levels 0 and 2 only. The scripts
   here only walked a few seconds in others.
 - Path rides still read left and right from the D-pad.
-- A state saved in the middle of the camera's update can come back with Rascal
-  turned to the camera's heading. Pushing the stick corrects it.
+- A state saved in the middle of the camera's update by a build from before
+  snapshots were held off can come back with Rascal turned to the camera's
+  heading. Pushing the stick corrects it.
 
 ## Phase 4: Package
 

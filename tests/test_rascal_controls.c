@@ -244,6 +244,20 @@ static void test_camera(void) {
                "a jump is a new room");
     expect_int(c.heading, 0x700, "which starts from its view");
 
+    /* A room loads with Rascal close to where he was. */
+    c.level = 2;
+    c.height = c.smooth_height = RASCAL_HEIGHT_MAX;
+    rascal_camera_load_room(&c, 2);
+    expect_near(c.height, RASCAL_HEIGHT_MAX, 0, "a door keeps the height");
+    expect_int(c.entered, 1, "a room load is a new room");
+    expect_int(rascal_camera_update(&c, 0, 510, 0, 0x300, 0, 0, 0, 0), 1,
+               "even without a jump");
+    expect_int(c.heading, 0x300, "and starts from its view");
+    rascal_camera_load_room(&c, 3);
+    expect_near(c.smooth_height, RASCAL_HEIGHT_HOME, 0,
+                "a new level starts at the default height");
+    rascal_camera_update(&c, 0, 510, 0, 0x300, 0, 0, 0, 1);
+
     /* A steady push toward the camera keeps its direction. */
     rascal_camera_snap(&c, 0);
     rascal_camera_reference(&c, 0, 0);

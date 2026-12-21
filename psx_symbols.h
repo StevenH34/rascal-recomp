@@ -44,7 +44,7 @@
 #define PSX_FN_ObjectScriptUpdate 0x8003D5B8u
 #define func_8003D5B8 ObjectScriptUpdate  /* alias */
 
-/* confirmed: Level start: sets the camera height 0x8009B114 and distance 0x8009B050, from *(0x80127528) if the level has its own */
+/* confirmed: Every room load: sets the camera height 0x8009B114 and distance 0x8009B050, from *(0x80127528) if the level has its own */
 #define PSX_FN_CameraSetup 0x80048F58u
 #define func_80048F58 CameraSetup  /* alias */
 

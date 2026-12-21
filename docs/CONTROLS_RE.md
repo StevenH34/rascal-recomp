@@ -197,7 +197,7 @@ Each frame:
 
 The easing in step 1 is stored by `0x80049424`, `sh v0, 0x908(gp)` (word
 `A7820908`), with the new offset in `v0`. `CameraSetup` (`0x80048F58`) also
-writes `0x8009B300`, at level start.
+writes `0x8009B300`, at every room load.
 
 **L2/R2 step the preset (live).** `GameFrame` adds 1 to `0x8009B362` (mod 6)
 on a new R2 press and subtracts 1 on a new L2 press. The offset then eases to
@@ -261,7 +261,7 @@ stock behaviour.
 
 | What | Where | Notes |
 |---|---|---|
-| Height and distance | `0x8009B114` / `0x8009B050` | Set at level start by `CameraSetup` (`0x80048F58`): 0x2A80 / 0x6CC0, level 1 0x1F40 / 0x5140, or the pair at `*(0x80127528)` if the level has one. Swimming sets them to 0x2A80 / 0x6400. In level 4 room 17 `CameraUpdate` also rewrites the height on every call, from Rascal's yaw (`0x80049428`-`0x80049494`). |
+| Height and distance | `0x8009B114` / `0x8009B050` | Set at every room load, doors included, by `CameraSetup` (`0x80048F58`, called from `0x80028AF4` and `0x80028DD0`): 0x2A80 / 0x6CC0, level 1 0x1F40 / 0x5140, or the pair at `*(0x80127528)` if the level has one. Swimming sets them to 0x2A80 / 0x6400. In level 4 room 17 `CameraUpdate` also rewrites the height on every call, from Rascal's yaw (`0x80049428`-`0x80049494`). |
 | Hold | `0x8009AFE4` | From 0x1000 `CameraUpdate` neither eases the camera to its own spot nor pushes it off walls. Camera zones set it; every call takes 0x100 off. |
 | Entry shot | `0x8009B004` | Nonzero while the camera circles Rascal after a room load (`0x800545E4`). |
 | Snap view | `0x8009B220` | Number of calls in which the view turns at once. |

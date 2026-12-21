@@ -25,9 +25,10 @@ typedef struct RascalCamera {
     int frozen, released;  /* see rascal_camera_reference */
     int frozen_input;      /* stick angle when it was frozen */
     int last_x, last_z;    /* Rascal's position, world units */
+    int level;             /* the last room's */
 } RascalCamera;
 
-/* Default height, for a new level. */
+/* Default height. */
 void rascal_camera_home(RascalCamera *c);
 
 /* Jump to a heading, goal and smoothed. */
@@ -36,6 +37,10 @@ void rascal_camera_snap(RascalCamera *c, int heading);
 /* Start a new room: follow the game's view until the camera is taken over.
  * rascal_camera_update does this itself when Rascal jumps. */
 void rascal_camera_enter(RascalCamera *c);
+
+/* The game loads a room of `level`: start it, keeping the player's height
+ * unless the level is new. The boom must be stopped. */
+void rascal_camera_load_room(RascalCamera *c, int level);
 
 /* One update. `yaw` is Rascal's, `x`/`z` his position in world units, `view`
  * the heading the game's view really has, `rx`/`ry` the right stick (right

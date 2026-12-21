@@ -46,6 +46,13 @@ void rascal_camera_enter(RascalCamera *c) {
     c->entered = 1;
 }
 
+void rascal_camera_load_room(RascalCamera *c, int level) {
+    if (level != c->level)
+        rascal_camera_home(c);
+    c->level = level;
+    rascal_camera_enter(c);
+}
+
 int rascal_camera_heading(const RascalCamera *c) {
     return rascal_whole_angle(c->smooth_heading);
 }
