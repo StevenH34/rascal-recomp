@@ -6,6 +6,16 @@
 [![GitHub release](https://img.shields.io/github/v/release/StevenH34/rascal-recomp)](https://github.com/StevenH34/rascal-recomp/releases/latest)
 <!-- /retcomm-readme-metrics -->
 
+The current release **[v0.2.0](https://github.com/StevenH34/rascal-recomp/releases/tag/v0.2.0)** added analog controls! No more tank controls. Just note, on first launch the game defaults with the analog controls mod off and with keyboard controls selected. So don't forget to set them. The keyboard controls are really bad right now, so don't use them. 
+
+I haven't tested the entire game yet, so there might be bugs. If you find any feel free to open an issue. 
+
+Enjoy!
+
+https://github.com/user-attachments/assets/8cd376ad-544d-4b54-895a-49fd9c12fd2b
+
+___
+
 Static recompilation of **Rascal** built on
 [psxrecomp](https://github.com/mstan/psxrecomp) and
 [recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui).
