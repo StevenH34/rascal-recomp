@@ -314,8 +314,8 @@ In short:
   same table: row = world * 3 + phase. The world is the portal's parameter / 9
   (`*(0x8009B098)` + 4) and the phase is its 2 bits in `0x8009AE50`, world 0
   lowest; phase 3 replays the last row. A portal stays shut while its own and
-  the previous world's bits are both 0 (world 0 is always open). Level 2 rooms 1, 3, 4, 6, 2 hold
-  worlds 0 to 4. Setting the bits, then changing to one of those rooms with
+  the previous world's bits are both 0 (world 0 is always open). Level 2 rooms
+  1, 3, 4, 6 and 2 hold worlds 0 to 4. Setting the bits, then changing to one of those rooms with
   entrance 0, gives a normal way into any level in the table (live: 3, 7, 8
   and 11).
 - **Forcing the attract demo.** Setting `0x8009AAA0` or `0x8009B318` during

@@ -27,7 +27,7 @@ Scaffolded with the New Project Layout. See
 
 ## Status
 
-Current release: **[v0.1.0](https://github.com/StevenH34/rascal-recomp/releases/tag/v0.1.0)**
+Current release: **[v0.2.0](https://github.com/StevenH34/rascal-recomp/releases/tag/v0.2.0)**
 (Windows x64). Linux and macOS builds are not available yet.
 
 | Area | Status |
@@ -64,8 +64,6 @@ not been tested individually with Rascal.
 
 ### Analog controls
 
-_In development: not included in v0.1.0. It will ship in a later release._
-
 Rascal normally uses tank controls: left and right turn him, up and down walk.
 This mod replaces them with movement relative to the camera, and gives you
 control of the camera.
@@ -84,6 +82,11 @@ control of the camera.
   menus.
 - A gamepad with two sticks is recommended. On the keyboard the arrow keys act
   as the left stick, but the right stick has no keys until you bind some.
+
+### Skip splash screens
+
+Press Start to skip the splash screens before the intro movie, or hold it to
+skip them all. This mod is on by default; turn it off in the launcher's mods.
 
 ## Disc requirements
 

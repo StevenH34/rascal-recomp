@@ -254,7 +254,7 @@ rides were not reported on separately, so they stay on the Phase 5 list.
   data track (Track 01), which is what the runtime hashes for a `.cue`.
 - Plugin source in `src/mods/` is already in the build.
 - README: the mod and its controls are described under "Modern enhancements".
-  Its "in development" note comes out with the release.
+  Its "in development" note was removed for v0.2.0.
 
 ## Phase 5: Test
 
