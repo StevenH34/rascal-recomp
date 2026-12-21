@@ -3,7 +3,7 @@ id = "rascal.enhancement.analog-controls"
 version = "1.0.0"
 name = "Rascal Analog Controls"
 author = "StevenH34"
-description = "Camera-relative analog movement on the left stick, and camera turning on the right stick."
+description = "Camera-relative analog movement on the left stick, and a free camera on the right stick."
 resolver = "declarative"
 save_compatibility = "shared"
 
@@ -14,51 +14,27 @@ game_id = "SLUS-00542"
 [[feature]]
 id = "analog-controls"
 name = "Analog Controls"
-description = "The left stick moves Rascal relative to the camera, with variable speed; the D-pad does not move him. The camera keeps its angle as it follows Rascal; turn it with the right stick, press R2 to swing it behind him, L2 to step it to a set angle around him, and R3 to change its distance. Needs the controller in Analog mode."
+description = "The left stick moves Rascal relative to the camera, with variable speed; the D-pad does not move him. The right stick turns the camera and raises or lowers it, and pressing it (R3) puts the camera back behind Rascal. Walls bring the camera closer. L2 and R2 do nothing in play. Needs the controller in Analog mode."
 group = "Gameplay"
 default_enabled = false
 
 [[option]]
 feature = "analog-controls"
-id = "camera-speed"
-label = "Camera speed"
-description = "How fast the right stick turns the camera at full deflection."
+id = "invert-camera-x"
+label = "Invert camera X"
+description = "Push the right stick left to turn the view right."
 group = "Gameplay"
-type = "choice"
-default = "normal"
-
-[[option.choice]]
-value = "slow"
-label = "Slow"
-
-[[option.choice]]
-value = "normal"
-label = "Normal"
-
-[[option.choice]]
-value = "fast"
-label = "Fast"
+type = "boolean"
+default = "false"
 
 [[option]]
 feature = "analog-controls"
-id = "camera-distance"
-label = "Camera distance"
-description = "How far back and up the camera starts. Press R3 in game to step through Near, Medium and Far. Near is a little farther than the original game."
+id = "invert-camera-y"
+label = "Invert camera Y"
+description = "Push the right stick up to lower the camera."
 group = "Gameplay"
-type = "choice"
-default = "medium"
-
-[[option.choice]]
-value = "near"
-label = "Near"
-
-[[option.choice]]
-value = "medium"
-label = "Medium"
-
-[[option.choice]]
-value = "far"
-label = "Far"
+type = "boolean"
+default = "false"
 
 [[plugin]]
 feature = "analog-controls"

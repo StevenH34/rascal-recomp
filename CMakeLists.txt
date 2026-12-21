@@ -75,15 +75,28 @@ foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
 endforeach()
 
 if(BUILD_TESTING)
-    # Stick and heading maths of the analog-controls mod, without the game.
-    add_executable(rascal_stick_test
-        tests/test_rascal_stick.c
+    # The analog-controls mod's maths, without the game. The same program
+    # replays the reference mod's motion logs:
+    #   rascal_controls_test replay <motion-*.csv>
+    add_executable(rascal_controls_test
+        tests/test_rascal_controls.c
         src/mods/rascal_stick.c
+        src/mods/rascal_move.c
+        src/mods/rascal_camera.c
+        src/mods/rascal_boom.c
     )
-    target_include_directories(rascal_stick_test PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/mods")
+    target_include_directories(rascal_controls_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/mods"
+        "${PSXRECOMP_ROOT}/runtime/include")
     if(NOT MSVC)
-        target_link_libraries(rascal_stick_test PRIVATE m)
+        target_link_libraries(rascal_controls_test PRIVATE m)
     endif()
-    add_test(NAME rascal_stick_test COMMAND rascal_stick_test)
+    add_test(NAME rascal_controls_test COMMAND rascal_controls_test)
+    set(RASCAL_MOTION_LOGS "" CACHE STRING
+        "Motion logs (motion-*.csv) of the reference mod to replay in ctest")
+    foreach(_RASCAL_LOG ${RASCAL_MOTION_LOGS})
+        get_filename_component(_RASCAL_LOG_NAME "${_RASCAL_LOG}" NAME_WE)
+        add_test(NAME rascal_controls_replay_${_RASCAL_LOG_NAME}
+            COMMAND rascal_controls_test replay "${_RASCAL_LOG}")
+    endforeach()
 endif()

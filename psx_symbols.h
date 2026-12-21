@@ -28,7 +28,7 @@
 #define PSX_FN_PadUpdate 0x8002A184u
 #define func_8002A184 PadUpdate  /* alias */
 
-/* confirmed: Stick recentre/rescale from 0x8009AA80..AA94; values are identity and nothing in the EXE writes them, so a no-op */
+/* confirmed: Stick recentre/rescale from 0x8009AA80..AA94; values are identity and their only writer, 0x8002B248, is never called, so a no-op */
 #define PSX_FN_StickCalibrate 0x8002B280u
 #define func_8002B280 StickCalibrate  /* alias */
 
@@ -44,6 +44,10 @@
 #define PSX_FN_ObjectScriptUpdate 0x8003D5B8u
 #define func_8003D5B8 ObjectScriptUpdate  /* alias */
 
+/* confirmed: Level start: sets the camera height 0x8009B114 and distance 0x8009B050, from *(0x80127528) if the level has its own */
+#define PSX_FN_CameraSetup 0x80048F58u
+#define func_80048F58 CameraSetup  /* alias */
+
 /* confirmed: Only writer of camera yaw 0x8009B03A during play (live write trace); follow logic + look-at. Eased offset stored by sh v0 at 0x80049424 */
 #define PSX_FN_CameraUpdate 0x800492F8u
 #define func_800492F8 CameraUpdate  /* alias */
@@ -51,6 +55,22 @@
 /* guessed: Level setup; picks movement mode 0x8009AABC (1 tank default, 2 for some levels) */
 #define PSX_FN_LevelSetupMoveMode 0x8004BA34u
 #define func_8004BA34 LevelSetupMoveMode  /* alias */
+
+/* confirmed: One frame of a full-screen picture, for SplashFadeHold and SplashLogo */
+#define PSX_FN_SplashDrawFrame 0x80077380u
+#define func_80077380 SplashDrawFrame  /* alias */
+
+/* confirmed: (seconds, kind): fade in, hold, fade out. Kind 3 (first splash screen) never reads the pad; the others end on Start */
+#define PSX_FN_SplashFadeHold 0x80077850u
+#define func_80077850 SplashFadeHold  /* alias */
+
+/* confirmed: Company logo: fade in, hold up to 500 frames, fade out. Start ends the hold, but only after 250 frames */
+#define PSX_FN_SplashLogo 0x80077A94u
+#define func_80077A94 SplashLogo  /* alias */
+
+/* confirmed: Boot, before the intro movie (ANIM.EXE): shows final, plogo, ttlogo and hensons.bgr in turn */
+#define PSX_FN_ShowSplashScreens 0x80077C74u
+#define func_80077C74 ShowSplashScreens  /* alias */
 
 /* guessed: SYSTEM.CNF / EXE entry PC (probe seed) */
 #define PSX_FN_BootEntry 0x80078E58u

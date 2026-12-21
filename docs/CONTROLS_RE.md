@@ -15,7 +15,7 @@ the BIOS pad buffers.
 | `StartTap` | `0x800902F0` | Installs the VBlank poll (`SysEnqIntRP`). |
 | Port 1 buffer | `0x801BFD78`, 34 bytes | Set up by `GameMain` (`0x80019338`). Layout: `[1]` controller id, `[2..3]` buttons (active low), `[4..7]` RX, RY, LX, LY. Live: digital `41 5A FF FF`, DualShock `73 .. FF FF RX RY LX LY`. |
 | Port 2 buffer | `0x801C25B8`, 34 bytes | |
-| `PadReadPort1` | `0x80029AF8` | Only game-side reader of the port 1 buffer. Called via `FUN_8002A184` (6 callers). |
+| `PadReadPort1` | `0x80029AF8` | Only game-side reader of the port 1 buffer. Called via `PadUpdate` (`0x8002A184`, 6 callers). |
 
 The BIOS pad stubs `B(12h)`-`B(16h)` exist in the EXE but nothing in it calls
 their wrappers; they are unused library code.
@@ -58,10 +58,11 @@ when `0x8009B318 != 0`) it replays recorded input from `PAD.BIN` into
   - A held D-pad direction forces the matching axis to ±`0x7FFF`, so the
     D-pad already mirrors the stick.
   - Stick choice comes from `0x8009AA7C`. Bits 0-1 select the X source and
-    bits 2-3 the Y source: 0 = left stick, 1 = right stick, 2 = whichever
-    stick last passed the threshold. Live value was 0, which means left stick
-    only (the right stick did nothing). How the game sets it is still open;
-    the options menu is the likely place.
+    bits 2-3 the Y source: 0 = left stick, 1 = right stick, 2 = undecided:
+    the first stick to pass the threshold is chosen and stays chosen. The
+    EXE starts it at 0 and the only writes found are `PadReadPort1`'s own,
+    made while it is 2, so it stays 0: left stick only (live, the right
+    stick did nothing).
 - **`0x5x` analog joystick:** same stick handling, different button mapping.
 - **`0x8x` multitap:** reads the first controller behind the tap.
 
@@ -76,30 +77,46 @@ frames.
 `StickCalibrate` (`0x8002B280`) recentres and rescales the stick values. The
 centre is at `0x8009AA80` / `0x8009AA84`, and the per-direction ranges at
 `0x8009AA88`-`0x8009AA94`. Live, these hold the identity: centre 0, ranges
-±0x8000. Only `StickCalibrate` reads them and nothing in the EXE writes them,
-so it is a no-op and the game has no calibration screen. Its only caller is
-`FrameFlip` (`0x8001AB08`), which runs at the end of every frame, gameplay
+±0x8000. Only `StickCalibrate` reads them. The one function that writes them,
+`0x8002B248`, has no calls or pointers to it in the EXE, so it looks like
+leftover code: `StickCalibrate` is a no-op and the game has no calibration
+screen. Its only caller is
+`FrameFlip` (`0x8001AB08`), which runs once every frame, gameplay
 included, so the stick values the game uses have been through it. Live
 gameplay stick values matched the raw formula exactly.
 
 ## Movement
 
 `PlayerMoveUpdate` (`0x8002D820`) runs once per frame. The movement mode is in
-`0x8009AABC`; level setup (`FUN_8004BA34`) chooses it from the world
-(`0x8009AE88`) and level (`0x8009B380`).
+`0x8009AABC`; level setup (`LevelSetupMoveMode`, `0x8004BA34`) chooses it from
+the level (`0x8009AE88`) and room (`0x8009B380`).
 
 | Mode | Used for | Behaviour (live unless noted) |
 |---|---|---|
 | 0 | never chosen | Computes a camera-relative heading, but Rascal still walks along his current facing whatever the input. Leftover code; not usable. |
 | 1 | default for levels | **Tank controls.** Left/right turn Rascal on the spot (about ±1664 units over 24 frames at full deflection); up walks forward, down walks back. |
-| 2 | some levels (from code) | Free 2-axis steering; also starts a 4000-tick timer at `0x8009B030`. Not yet identified in play. |
+| 2 | swimming rooms, listed below (levels 6 and 14 live, the rest from code) | Free 2-axis steering, from the direction bits; also starts a 4000-tick timer at `0x8009B030`. |
 | 3, 4 | scripted sequences (from code) | Hands control to the camera function. |
+
+Swimming rooms, from `LevelSetupMoveMode`:
+
+| Level | Rooms |
+|---|---|
+| 3 | 3 |
+| 4 | 15, 20 |
+| 5 | 5 |
+| 6 | all |
+| 7 | 20-23 |
+| 14 | all except 0, 6, 11, 16 and 17 |
 
 Player state (live):
 
 | What | Where |
 |---|---|
 | Position X, Y, Z (int32) | `0x800C1648`, `0x800C164C`, `0x800C1650`. The previous frame's copy is at `0x800C1658`. |
+| Position in world units (int32) | X `0x800C1628`, Z `0x800C1630`. The values above are x32. |
+| Floor contact (byte) | `0x800C16C5`: 1 on the floor. It drops out for up to 5 updates while walking. |
+| Jump latch (word) | `0x8009B150`: 1 from take-off with Cross held. |
 | Angles (int16 each, 4096 per turn) | `0x800C1670` pitch?, **`0x800C1672` yaw**. The game does not overwrite yaw on its own; writing it turns Rascal (live). The transform matrix at `0x800C16A0` is rebuilt from the angles. |
 | Input word the game acts on | `0x8009B2FC`, using PS1 button bits, active high |
 | Analog allowed only when | `0x8009AE6E != 0` (half), `0x8009B2D0 == 0` (half) and `0x8009B318 == 0` (word) |
@@ -157,13 +174,13 @@ With a free stick angle θ, measured clockwise from up, this becomes
 
 ## Camera
 
-`CameraUpdate` (`FUN_800492F8`, called from `PlayerMoveUpdate`) is the only
+`CameraUpdate` (`0x800492F8`, called from `PlayerMoveUpdate`) is the only
 code that writes the camera yaw during play (write-traced live).
 
 | What | Where |
 |---|---|
 | Camera yaw / pitch (int16) | `0x8009B03A` / `0x8009B038` |
-| Camera position | `0x800CEFA0`, `0x800CEFA4`, `0x800CEFA8` |
+| Camera position (x32) | `0x800CEFA0`, `0x800CEFA4`, `0x800CEFA8`. In world units at `0x800D0168`, `0x800D016C`, `0x800D0170`. |
 | Offset from straight behind Rascal | `0x8009B300` (12-bit angle) |
 | Preset offset selector | `0x8009B362`: 1→0x200, 2→0x400, 3→0x800, 4→0xC00, 5→0xE00, otherwise 0 |
 | Follow rate | `0x8009AFD4` (/256), kept between 0x40 and 0x80 |
@@ -179,8 +196,8 @@ Each frame:
    0x60.
 
 The easing in step 1 is stored by `0x80049424`, `sh v0, 0x908(gp)` (word
-`A7820908`), with the new offset in `v0`. `FUN_80048F58` also writes
-`0x8009B300`, outside the per-frame path.
+`A7820908`), with the new offset in `v0`. `CameraSetup` (`0x80048F58`) also
+writes `0x8009B300`, at level start.
 
 **L2/R2 step the preset (live).** `GameFrame` adds 1 to `0x8009B362` (mod 6)
 on a new R2 press and subtracts 1 on a new L2 press. The offset then eases to
@@ -197,7 +214,7 @@ slot 0 save state the second list is non-empty and holds the camera in
 place. Setting preset 3 there (0x800, the front of Rascal) eased
 `0x8009B300` to 0x7F9 and turned the camera yaw by about 540 units, but the
 camera position at `0x800CEFA0` did not move. Changing the offset only orbits
-the camera where no zone holds it. World 2 level 0 has neither list set, so
+the camera where no zone holds it. Level 2 room 0 has neither list set, so
 the camera orbits freely there.
 
 **Placement (from the decompile, checked live).**
@@ -240,6 +257,29 @@ camera yaw and turns the view to the right (live, with screenshots).
 up to 7 short of the preset (for example at 0xFF9 for preset 0). This is
 stock behaviour.
 
+**The level's own camera (from the reference recomp and the code).**
+
+| What | Where | Notes |
+|---|---|---|
+| Height and distance | `0x8009B114` / `0x8009B050` | Set at level start by `CameraSetup` (`0x80048F58`): 0x2A80 / 0x6CC0, level 1 0x1F40 / 0x5140, or the pair at `*(0x80127528)` if the level has one. Swimming sets them to 0x2A80 / 0x6400. In level 4 room 17 `CameraUpdate` also rewrites the height on every call, from Rascal's yaw (`0x80049428`-`0x80049494`). |
+| Hold | `0x8009AFE4` | From 0x1000 `CameraUpdate` neither eases the camera to its own spot nor pushes it off walls. Camera zones set it; every call takes 0x100 off. |
+| Entry shot | `0x8009B004` | Nonzero while the camera circles Rascal after a room load (`0x800545E4`). |
+| Snap view | `0x8009B220` | Number of calls in which the view turns at once. |
+| Ride | `0x8009AFB4` | |
+| Watched object | `0x8009B3D4` | Nonzero: the camera keeps an object in view. 900 in the boss rooms (levels 9, 10 and 16, live). |
+| Room height limits | `*(0x80127504)` | Lowest at +6, highest at +0xE, in world units. |
+
+`CameraUpdate` is called from two places, both in `PlayerMoveUpdate`, which
+return to `0x8002DA84` and `0x8002F8B8`. It reads the yaw to sit behind from
+Rascal and from its caller's stack (`sp+0x12`).
+
+**Room walls.** The active object list is at `0x800CFF68` (int16 indices, count
+at `0x8009AF38`) into objects of 0xC4 bytes from `0x800C1618`; Rascal is object
+0. Type 6 (int16 at +8) is the room itself. An object's mesh (+0) has its
+triangle count at +2 and 0x58-byte triangles from +4: three points (int32,
+x32 units), their bounds from +0x24, and the normal at +0x3C. Walls are
+one-sided.
+
 ## Implications for the mod (as built)
 
 The current design is in [ANALOG_CONTROLS_PLAN.md](ANALOG_CONTROLS_PLAN.md).
@@ -249,21 +289,30 @@ In short:
   native variable-speed, D-pad-mirrored input with no mod code.
 - Mode 1 is steered rather than replaced: at `0x8002D918` the mod turns
   the yaw and the velocity, then hands the game "up" at the stick's
-  strength, so the game keeps its own speed caps and animations.
+  strength, so the game keeps its own speed caps and animations. The input
+  is put back at `0x8002FA94`.
 - The game's square 34% deadzone is bypassed by offsetting stick Y past
-  `0x2BC0`; the runtime's radial host deadzone is the only one.
-- The camera is the mod's: it holds the heading at `0x80049424`, places
-  the camera at `0x8004A890` and undoes the wall push at `0x8004AF7C`.
-  Rooms with camera zones keep the game's placement.
-- On failed pad reads the mod reuses the last real stick reading.
+  `0x2BC0`. The mod has its own 20% per axis, on top of the runtime's.
+- `CameraUpdate` still builds the view. Around each call the mod gives it
+  another yaw, height and distance, and holds the camera where it put it.
+  Camera zones, rides, watched objects and level 1 keep the game's
+  placement.
+- On failed pad reads the mod reuses the last good one.
 - The game never reads L3 or R3; the mod uses R3. With `0x8009AA7C = 0`
   the right stick is never used for movement.
 
 ## Debugging notes
 
-- **Level warp.** Write world + 1 to `0x8009B3E0` and level + 1 to
-  `0x8009B2CC` during play; `GameMain` loads that level on the next pass of
-  its loop.
+- **Level warp.** Write level + 1 to `0x8009B3E0` and room + 1 to
+  `0x8009B2CC` during play; `GameMain` loads that room on the next pass of
+  its loop. `GameMain`'s own warp code also writes the plain room number to
+  `0x8009AFBC` and the entrance to `0x8009B188`;
+  valid sets of level, room and entrance are at `0x80090558` (22 triples of
+  int16). From a level 2 state, levels 8 and 11 crash and 3 and 7 do not
+  finish loading, with or without the mod.
+- **Forcing the attract demo.** Setting `0x8009AAA0` or `0x8009B318` during
+  play leaves the level, so it does not show what a demo does. A real one
+  starts after the title has been left alone, once the opening movie is over.
 - **Save states and mod memory.** A save state's header records the
   mod-memory layout (`psx_mod_memory_layout_cookie`). Allocating guest
   memory with `psx_mod_alloc_guest_memory` changes it, and states with a
@@ -280,6 +329,6 @@ In short:
   defines that macro. Put `[controller] p1_device = "gamepad"` and
   `p1_mode = "analog"` in `build-debug/settings.toml`.
 - **Mod state.** `{"cmd":"mod_cmd","name":"rascal.state"}` reports the
-  analog-controls mod's camera heading, swing target, preset, stored offset
-  and distance. `pad_status` lists sticks as left X, left Y, right X,
+  analog-controls mod's camera heading, height, held direction and boom, as
+  of the last movement update. `pad_status` lists sticks as left X, left Y, right X,
   right Y.

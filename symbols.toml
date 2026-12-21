@@ -29,7 +29,7 @@ pc = 0x8002B280
 name = "StickCalibrate"
 emit = false
 status = "confirmed"
-note = "Stick recentre/rescale from 0x8009AA80..AA94; values are identity and nothing in the EXE writes them, so a no-op"
+note = "Stick recentre/rescale from 0x8009AA80..AA94; values are identity and their only writer, 0x8002B248, is never called, so a no-op"
 
 [[func]]
 pc = 0x8002D820
@@ -51,6 +51,13 @@ name = "StartTap"
 emit = false
 status = "guessed"
 note = "libtap StartTAP: hooks the VBlank pad poll (SysEnqIntRP)"
+
+[[func]]
+pc = 0x80048F58
+name = "CameraSetup"
+emit = false
+status = "confirmed"
+note = "Level start: sets the camera height 0x8009B114 and distance 0x8009B050, from *(0x80127528) if the level has its own"
 
 [[func]]
 pc = 0x800492F8
@@ -121,3 +128,31 @@ name = "ObjectScriptUpdate"
 emit = false
 status = "guessed"
 note = "Per-object script commands, called from GameFrame; command 0xC is a path ride that forces movement mode 3 and steers with left/right"
+
+[[func]]
+pc = 0x80077C74
+name = "ShowSplashScreens"
+emit = false
+status = "confirmed"
+note = "Boot, before the intro movie (ANIM.EXE): shows final, plogo, ttlogo and hensons.bgr in turn"
+
+[[func]]
+pc = 0x80077850
+name = "SplashFadeHold"
+emit = false
+status = "confirmed"
+note = "(seconds, kind): fade in, hold, fade out. Kind 3 (first splash screen) never reads the pad; the others end on Start"
+
+[[func]]
+pc = 0x80077A94
+name = "SplashLogo"
+emit = false
+status = "confirmed"
+note = "Company logo: fade in, hold up to 500 frames, fade out. Start ends the hold, but only after 250 frames"
+
+[[func]]
+pc = 0x80077380
+name = "SplashDrawFrame"
+emit = false
+status = "confirmed"
+note = "One frame of a full-screen picture, for SplashFadeHold and SplashLogo"
