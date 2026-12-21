@@ -77,13 +77,13 @@ control of the camera.
 | Right stick up / down | Raises or lowers the camera |
 | R3 (right stick click) | Puts the camera back behind Rascal |
 
-- The mod is off by default. Turn on **Analog Controls** in the launcher's mods,
-  and set the controller to Analog mode.
+- The mod is off by default. Turn on **Analog Controls** in the launcher's mods.
+  The controller is always in Analog mode, so there is nothing else to set.
 - **Invert camera X** and **Invert camera Y** options are available.
 - In normal walking, the D-pad, L2 and R2 do nothing. The D-pad still works in
   menus.
-- You need a gamepad with two sticks. The launcher does not offer Analog mode
-  when the keyboard is selected.
+- A gamepad with two sticks is recommended. On the keyboard the arrow keys act
+  as the left stick, but the right stick has no keys until you bind some.
 
 ## Disc requirements
 
@@ -141,7 +141,7 @@ Keyboard bindings are saved to `keybinds.ini`, and gamepad mappings to
 ## Configuration
 
 `game.toml` holds the shipped defaults, including the OpenGL renderer, 4:3
-aspect ratio, and digital controller mode. Anything you change in the launcher
+aspect ratio, and analog controller mode, which is fixed. Anything else you change in the launcher
 is saved to `settings.toml` next to the executable and takes priority over
 `game.toml`. Delete `settings.toml` to go back to the defaults.
 
@@ -252,6 +252,28 @@ executable and writes `dist/RascalRecomp-v<version>-windows-x64.zip` with a
 `.sha256` beside it. The zip contains only the compiled game, never the
 generated C. Packaging settings live in `packaging/release.toml`; see
 `psxrecomp/docs/RELEASING_A_TITLE.md`.
+
+### Recording a play session
+
+Local and playtest builds record every session, so a bug can be replayed.
+Public releases have this off; players can turn on **Rascal Playtest
+Diagnostics** in the launcher's mods.
+
+1. Play. The corner display shows `REC` while recording.
+2. Press L3 + R3 together at a bug to mark it and save a screenshot. With
+   Analog Controls on, R3 also puts the camera back behind Rascal.
+3. Quit normally. The session is in `saves/diagnostics/session-<timestamp>`
+   beside the executable. Loading a save state starts a new session folder.
+
+Replay it with the executable that recorded it, so keep a copy before
+rebuilding:
+
+```powershell
+python build-debug/replay-diagnostics.py <session-dir> --exe build-debug/Rascal.exe --disc <disc.cue> --output <new-dir>
+```
+
+A session holds a copy of the memory cards, and is not deleted automatically.
+See `psxrecomp/docs/PLAYTEST_DIAGNOSTICS.md`.
 
 ## Symbols
 

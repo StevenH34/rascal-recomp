@@ -1,0 +1,36 @@
+format_version = 5
+id = "rascal.diagnostics"
+version = "1.0.0"
+name = "Rascal Playtest Diagnostics"
+author = "StevenH34"
+description = "Records a play session so a bug seen in it can be replayed and looked into."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-00542"
+
+# Both defaults must stay false here: that is what a public release ships. The
+# build turns them on in the staged copy of every other build. See
+# psxrecomp/docs/PLAYTEST_DIAGNOSTICS.md.
+[[feature]]
+id = "recording"
+name = "Session Recording"
+description = "Saves controller input, timing and the starting memory cards to saves/diagnostics, beside the game. Press L3 and R3 together to mark a bug and take a screenshot."
+group = "Diagnostics"
+default_enabled = false
+
+[[feature]]
+id = "osd"
+name = "Input Display"
+description = "Shows the held buttons, the frame number and whether the session is being recorded."
+group = "Diagnostics"
+default_enabled = false
+
+[[plugin]]
+feature = "recording"
+id = "rascal.diagnostics"
+
+[[plugin]]
+feature = "osd"
+id = "rascal.diagnostics.osd"

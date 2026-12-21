@@ -37,9 +37,9 @@ bumped before then.
 | 1. Map the game code | Done |
 | 2. Input-only first mod | Dropped |
 | 3. Analog movement and camera | Done |
-| 3b. Match the reference controls | **In progress** |
-| 4. Package | Not started |
-| 5. Test | Not started |
+| 3b. Match the reference controls | Done |
+| 4. Package | Done |
+| 5. Test | **In progress** |
 
 ## Phase 1: Map the game code (done)
 
@@ -94,7 +94,7 @@ The design that came out of Phase 3 (four hook sites, the mod's own camera
 distances, R2 swing, L2 presets, a start-up push) was replaced in Phase 3b.
 It is in this file's history at `dbe6853`.
 
-## Phase 3b: Match the reference controls (built, play test left)
+## Phase 3b: Match the reference controls (done)
 
 The mod's movement and camera were rebuilt to match the controls worked out in
 the other Rascal recomp I made.
@@ -230,11 +230,8 @@ Done on 2026-12-21 with scripts driving the debug build:
 | Mod off | D-pad turns Rascal and R2 steps the preset, as stock; no hooks run |
 | Attract demo | One demo replayed from its start with the mod on and off: same position, facing and camera through its last inputs |
 
-Left:
-
-- Play test with a gamepad: the feel of the stacked deadzones, slow flicks,
-  stairs, and the banister in level 2 room 0.
-- Camera zones and rides, entering and leaving.
+Play tested by hand on 2026-12-21: the controls feel fine. Camera zones and
+rides were not reported on separately, so they stay on the Phase 5 list.
 
 ### Known gaps carried over
 
@@ -246,16 +243,18 @@ Left:
   snapshots were held off can come back with Rascal turned to the camera's
   heading. Pushing the stick corrects it.
 
-## Phase 4: Package
+## Phase 4: Package (done)
 
-- `game.toml`: `[controller] default_mode = "analog"` (and probably
-  `lock_mode`), so the game always sees a DualShock.
+- `game.toml`: `[controller] default_mode = "analog"` and `lock_mode = true`,
+  so the game always sees a DualShock. Without the lock, the launcher puts a
+  keyboard player (the default on a new install) in digital mode, and an old
+  `settings.toml` keeps its digital setting; the mod does nothing in either.
 - Mod package `mods/preloaded/packages/rascal.enhancement.analog-controls/1.0.0/manifest.toml`:
-  in place, off by default. Pin its target to the disc's SHA-256 (it
-  matches on game id only for now).
+  in place, off by default. Its target is pinned to the SHA-256 of the disc's
+  data track (Track 01), which is what the runtime hashes for a `.cue`.
 - Plugin source in `src/mods/` is already in the build.
-- README: list the mod under "Modern enhancements", describe the controls
-  (including the right stick and R3), and update the controllers row.
+- README: the mod and its controls are described under "Modern enhancements".
+  Its "in development" note comes out with the release.
 
 ## Phase 5: Test
 
@@ -281,9 +280,10 @@ Left:
 - **Rooms with camera zones.** The mod hands the camera back to the game
   there; check in play that the switch in and out of a zone looks right.
 - **Level warps that fail.** Warping from a level 2 state to levels 8 and 11
-  crashes the game (`ADEL`, `ra=0x800442B8`), and levels 3 and 7 do not finish
-  loading. The same happens with the mod off. Whether it is the warp or the
-  port is not known; play through to those levels before the release.
+  crashed the game (`ADEL`, `ra=0x800442B8`), and levels 3 and 7 did not finish
+  loading, with the mod on or off. Entered through their hub portals on
+  2026-12-21, all four load and run, so the warp is the likely cause. Checked
+  by hand the same day: all four work. No longer blocks the release.
 - **Failed pad reads.** About a third of pad reads failed with the test
   gamepad (status 0xFF). The mod no longer depends on them, but whether this
   also happens without the mod, and why, hasn't been checked.

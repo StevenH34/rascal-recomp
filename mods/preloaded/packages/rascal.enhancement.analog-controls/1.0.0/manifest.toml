@@ -7,9 +7,10 @@ description = "Camera-relative analog movement on the left stick, and a free cam
 resolver = "declarative"
 save_compatibility = "shared"
 
-# The disc digest is pinned in Phase 4 (docs/ANALOG_CONTROLS_PLAN.md).
+# SHA-256 of "Rascal (USA) (Track 01).bin", the data track the runtime hashes.
 [[target]]
 game_id = "SLUS-00542"
+disc_sha256 = "6fbb40c780ff28c78c7df43fa4b7f9d98f49115dee624d3f3812c1c358a290ab"
 
 [[feature]]
 id = "analog-controls"

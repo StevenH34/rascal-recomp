@@ -58,7 +58,11 @@ renderer = "opengl"
 aspect_ratio = "4:3"
 
 [controller]
-default_mode = "digital"
+# Rascal supports the DualShock itself, and the D-pad still mirrors the stick
+# there. The analog-controls mod needs one, so the mode is fixed to Analog and
+# the launcher hides its pad-mode selector.
+default_mode = "analog"
+lock_mode = true
 
 # Online mount gate: digests + track count + optional TOC fingerprint
 # (see docs/NETPLAY.md).
