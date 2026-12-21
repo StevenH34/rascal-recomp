@@ -253,6 +253,28 @@ executable and writes `dist/RascalRecomp-v<version>-windows-x64.zip` with a
 generated C. Packaging settings live in `packaging/release.toml`; see
 `psxrecomp/docs/RELEASING_A_TITLE.md`.
 
+### Recording a play session
+
+Local and playtest builds record every session, so a bug can be replayed.
+Public releases have this off; players can turn on **Rascal Playtest
+Diagnostics** in the launcher's mods.
+
+1. Play. The corner display shows `REC` while recording.
+2. Press L3 + R3 together at a bug to mark it and save a screenshot. With
+   Analog Controls on, R3 also puts the camera back behind Rascal.
+3. Quit normally. The session is in `saves/diagnostics/session-<timestamp>`
+   beside the executable. Loading a save state starts a new session folder.
+
+Replay it with the executable that recorded it, so keep a copy before
+rebuilding:
+
+```powershell
+python build-debug/replay-diagnostics.py <session-dir> --exe build-debug/Rascal.exe --disc <disc.cue> --output <new-dir>
+```
+
+A session holds a copy of the memory cards, and is not deleted automatically.
+See `psxrecomp/docs/PLAYTEST_DIAGNOSTICS.md`.
+
 ## Symbols
 
 Progressive map: `symbols.toml` → `python3 tools/sync_symbols.py` →
