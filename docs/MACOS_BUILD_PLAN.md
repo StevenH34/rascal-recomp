@@ -206,8 +206,8 @@ every platform's zip, so they describe all platforms.
 The first launch steps are written from how macOS treats apps that are not
 notarized. Check them against the real thing in step 5.
 
-When the macOS build is released, update the Status section of the README, which
-says it is still in testing. Publishing a release is a separate, manual decision.
+The README's Status section lists v0.2.1 as the first macOS release. Publishing it is
+a separate, manual step.
 
 ## Decisions assumed
 
