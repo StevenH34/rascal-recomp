@@ -31,7 +31,7 @@ the disc dump.
 | That script fails on macOS's Bash 3.2 (`unbound variable`) when `--doc`, `--data` or `--require-mod` is omitted | Always pass all three |
 | It looks for license notices in `<repo>/runtime/licenses`, which this repo does not have | Stage `psxrecomp/runtime/licenses` and the player docs in a temporary folder and pass that as `--repo` |
 | If the app name equals the binary name (`Rascal`), the launch script overwrites the game binary, and every gate still passes | Pass `--app-name "Rascal Recompiled"` and check the packaged binary |
-| Saves and settings are written beside the executable, inside the `.app`. This breaks its signature, and they are lost when the app is replaced. | See step 3 |
+| Saves and settings are written beside the executable, inside the `.app`. This breaks its signature, and they are lost when the app is replaced. | Fixed by the launch script in step 3 |
 
 ## Steps
 
@@ -80,20 +80,59 @@ This is the biggest unknown, so it comes before packaging.
 Store saves, settings and mod state in
 `~/Library/Application Support/Rascal Recompiled/`.
 
-At this pin the runtime finds its files from the folder of its launch path
-(`argv[0]`), never the working directory. The packager's own launch script only
-changes the working directory, so it does not solve this.
+Done with a launch script, `packaging/macos/launch.sh`. The framework is not
+patched.
 
-1. Try a launch script in this repo first. It would set up the data folder with
-   links to the app's read-only files, then start the game through a path in
-   that folder. This is untested; some code finds the executable in other ways.
-2. If that fails, patch the framework. That means a fork or an upstream PR.
+At this pin the runtime finds its files from the folder of its launch path
+(`argv[0]`), never the working directory, and does not resolve links. The
+packager's own launch script only changes the working directory, so it does not
+solve this. Ours starts the game inside the app with an `argv[0]` in the data
+folder, which holds:
+
+- Links to the app's `bios`, `assets`, `mods/bundled`, `licenses` and
+  `game_options.toml`, redone on every launch because the app can move.
+- A fresh copy of `game.toml` on every launch, because the runtime edits it.
+- Everything the game writes: saves, settings, mod state, installed mods,
+  texture packs and reports.
+
+`licenses/psxrecomp-LICENSE` must be in the app. Without it the runtime looks in
+parent folders for a `.git` or `.gitignore`, so a player with `~/.gitignore`
+would get their saves in `~/saves`. The script refuses to start if it is missing.
+
+Tested on a playtest build packaged by hand, with a temporary home folder:
+
+- The game runs headless, and the launcher opens with its fonts and images.
+- Nothing in the app changes, and `codesign --verify --deep --strict` passes.
+- Memory cards and mod state survive replacing the app at a new path.
+
+Saving was tested on the debug build, packaged the same way, because only it can
+be controlled without a visible window:
+
+- A memory card save made at the game's save machine, and a save state, both load
+  after a relaunch and after replacing the app at a new path.
+- The app is unchanged and its signature valid after saving and loading.
+
+The save machine is in the house (level 2, room 8). The test jumped to that room
+by changing the game's memory, then used the game's own save and load screens.
+
+Not tested yet: saving in the public build, the save state menu itself, and a
+downloaded (quarantined) app. These are in step 5.
 
 ### 4. Add `tools/package_macos.sh`
 
 One command that builds the public version, stages the notices and
 `START_HERE.txt` with `@VERSION@` filled in, packages the app, re-signs it if
 the launch script changed, and writes the zip and `.sha256`.
+
+For the launch script from step 3:
+
+- Stage `psxrecomp/LICENSE` as `runtime/licenses/psxrecomp-LICENSE`. The
+  framework's packager does not add it.
+- Pass `--data game_options.toml`.
+- Replace `Contents/MacOS/Rascal Recompiled` with `packaging/macos/launch.sh`,
+  then re-sign the app and make the zip. Package with `--no-zip`, since the
+  packager would otherwise zip its own launch script.
+- Pass `--bundle-id`. The default is under the framework author's name.
 
 Checks on top of the framework's gates:
 
