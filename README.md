@@ -48,8 +48,8 @@ testing and has not been released.
 | Title / menus | Yes |
 | Gameplay | Yes |
 | Audio / music | Yes |
-| Memory card saves | TBD |
-| Save states | TBD |
+| Memory card saves | Yes |
+| Save states | Yes |
 | Controllers | Yes |
 | Full playthrough | TBD |
 
