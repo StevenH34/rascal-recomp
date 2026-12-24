@@ -1,8 +1,7 @@
 # macOS build plan (Apple Silicon)
 
-Status: steps 1, 3, 4 and 6 done. Step 5 is done except on a Mac without Homebrew or
-Xcode. The game runs (step 2), but its checks are not recorded here. Written
-2026-12-23 against psxrecomp `b0e61973` and recomp-ui `3f1d6f1`.
+Status: all steps done, except trying the zip on a Mac without Homebrew or Xcode
+(step 5). Written 2026-12-23 against psxrecomp `b0e61973` and recomp-ui `3f1d6f1`.
 
 Goal: a self-contained `Rascal Recompiled.app`, shipped as a zip with a
 `.sha256`, that runs on Macs without Homebrew or developer tools.
@@ -19,8 +18,8 @@ Xcode's Apple Clang 21:
 - With Homebrew ignored, the binary links only system libraries and contains
   no build-machine paths.
 
-Not tested: compiling the generated game C, and launching anything. Both need
-the disc dump.
+Those trials came before the steps below, which cover building and playing the full
+game. Their results are recorded under each step.
 
 ## Problems found
 
@@ -75,6 +74,20 @@ This is the biggest unknown, so it comes before packaging.
 - Build the recompiler tools, generate the game C, then build the runtime.
 - Check boot, intro video, menus, gameplay, audio, controller, Analog Controls
   and Skip Splash.
+
+Done. Played by hand on 2026-12-23 in the clean public v0.2.0 build (`69cb4c9`), with
+an 8BitDo Pro 2:
+
+| Check | Result |
+|---|---|
+| Boot, title screen and menus | Passed |
+| Skip Splash (Start skips a splash screen) | Passed |
+| Intro video, with sound in time | Passed |
+| Music and sound effects in the game | Passed |
+| Controller: jump, fire, pause, D-pad in menus | Passed |
+| Analog Controls: both sticks, R3, and D-pad, L2 and R2 off while walking | Passed |
+
+This was a short session, not a full playthrough.
 
 ### 3. Move player data out of the app
 
