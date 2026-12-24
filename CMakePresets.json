@@ -31,12 +31,28 @@
         "PSX_DEBUG_TOOLS": "OFF",
         "PSX_RELEASE_CHANNEL": "playtest"
       }
+    },
+    {
+      "name": "macos-arm64-public",
+      "inherits": "macos-arm64",
+      "displayName": "macOS (Apple Silicon, public release)",
+      "description": "The build tools/package_macos.sh ships; fails without the generated game C",
+      "binaryDir": "${sourceDir}/build-macos-public",
+      "cacheVariables": {
+        "PSX_RELEASE_CHANNEL": "public",
+        "PSXRECOMP_REQUIRE_GAME_C": "ON"
+      }
     }
   ],
   "buildPresets": [
     {
       "name": "macos-arm64",
       "configurePreset": "macos-arm64",
+      "targets": ["psx-runtime"]
+    },
+    {
+      "name": "macos-arm64-public",
+      "configurePreset": "macos-arm64-public",
       "targets": ["psx-runtime"]
     }
   ],

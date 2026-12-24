@@ -38,7 +38,8 @@ Scaffolded with the New Project Layout. See
 ## Status
 
 Current release: **[v0.2.0](https://github.com/StevenH34/rascal-recomp/releases/tag/v0.2.0)**
-(Windows x64). Linux and macOS builds are not available yet.
+(Windows x64). There is no Linux build yet. A macOS build for Apple Silicon is in
+testing and has not been released.
 
 | Area | Status |
 |---|---|
@@ -123,12 +124,38 @@ Other regions and modified or re-encoded images are not supported.
 1. Download the release zip for your platform from
    [Releases](https://github.com/StevenH34/rascal-recomp/releases)
    and extract it anywhere.
-2. Run the executable. The launcher opens.
+2. Run the executable. The launcher opens. On a Mac, see
+   [First launch on macOS](#first-launch-on-macos).
 3. Point it at your `Rascal (USA).cue` (see [Disc requirements](#disc-requirements)).
    Releases boot on the bundled OpenBIOS, so a retail BIOS is optional.
 4. Adjust video, controls, and mods in the launcher if needed, then launch.
 
 Or install and update it through [Retro Launcher](#retro-launcher).
+
+### First launch on macOS
+
+You need a Mac with Apple Silicon (M1 or later) and macOS 11 or later. The app is
+not notarized by Apple, so macOS blocks it the first time:
+
+1. Move **Rascal Recompiled** to your Applications folder and open it. macOS says
+   it can't be opened. Close the message.
+2. Open **System Settings > Privacy & Security**, scroll down and click
+   **Open Anyway** next to Rascal Recompiled, then confirm.
+
+You only do this once per download. To update, replace the app with the new one;
+your saves and settings are kept.
+
+### Where your files are
+
+Saves, settings and installed mods are in the **game folder**:
+
+| Platform | Game folder |
+|---|---|
+| Windows, Linux | The folder that holds the executable |
+| macOS | `~/Library/Application Support/Rascal Recompiled` |
+
+To open it on a Mac, choose **Go > Go to Folder** in Finder and paste the path.
+Deleting the app does not delete this folder.
 
 ## Controls
 
@@ -149,18 +176,19 @@ Default bindings. Rebind keyboard and gamepad in the launcher's Controls page.
 | Select | Right Shift | Back |
 
 Keyboard bindings are saved to `keybinds.ini`, and gamepad mappings to
-`input.ini`, next to the executable.
+`input.ini`, in the [game folder](#where-your-files-are).
 
 ## Configuration
 
 `game.toml` holds the shipped defaults, including the OpenGL renderer, 4:3
 aspect ratio, and analog controller mode, which is fixed. Anything else you change in the launcher
-is saved to `settings.toml` next to the executable and takes priority over
-`game.toml`. Delete `settings.toml` to go back to the defaults.
+is saved to `settings.toml` in the [game folder](#where-your-files-are) and takes
+priority over `game.toml`. Delete `settings.toml` to go back to the defaults. On
+macOS `game.toml` is replaced at every launch, so make changes in `settings.toml`.
 
 ## Saves
 
-Memory cards are stored in the `saves/` folder next to the executable, as
+Memory cards are stored in `saves/` in the [game folder](#where-your-files-are), as
 `card1.mcd` and `card2.mcd`. They are standard 128 KB raw PS1 memory card
 images, so they also work in emulators that use raw `.mcd` cards.
 
@@ -168,7 +196,8 @@ images, so they also work in emulators that use raw `.mcd` cards.
 
 A save state stores the whole game at that moment, so you can save anywhere and
 return to the exact spot. There are 12 slots. Press **F7**, or **Select + R1**
-on a gamepad (Back + RB), to pause the game and open the save state menu.
+on a gamepad (Back + RB), to pause the game and open the save state menu. On a
+Mac keyboard you may need to hold Fn for F7.
 
 | Action | Keyboard | Gamepad (Xbox layout) |
 |---|---|---|
@@ -180,8 +209,8 @@ on a gamepad (Back + RB), to pause the game and open the save state menu.
 Saving to a used slot replaces it without asking. You can change both shortcuts
 in the launcher's hotkey settings.
 
-Save states are stored in `saves/openbios/` next to the executable, or in a
-separate folder if you use a retail BIOS. A state only loads under the BIOS it
+Save states are stored in `saves/openbios/` in the game folder, or in a separate
+folder if you use a retail BIOS. A state only loads under the BIOS it
 was made with, and may stop loading after you update the game or change mods
 such as 8 MB Main RAM. Keep your real progress in memory card saves (see
 [Saves](#saves)).
@@ -219,7 +248,7 @@ derived from one may be committed; releases run on the bundled MIT OpenBIOS.
 derived from the copyrighted game executable. Generate it locally from your own
 dump (see Quick start) and regenerate whenever seeds or the framework pin change.
 
-Default app icon: `assets/psxrecomp.ico` (and `.png` / `.svg`) — Retro-themed controller mark from `psxrecomp/assets/`. Windows builds embed it via `APP_ICON`.
+Default app icon: `assets/psxrecomp.ico` (and `.png` / `.svg`) — Retro-themed controller mark from `psxrecomp/assets/`. Windows builds embed it via `APP_ICON`. The macOS app uses the same mark in Mac proportions, `packaging/macos/AppIcon.icns`, made from `icon.svg` by `packaging/macos/make_icon.sh`.
 
 Optional box art under `launcher_assets/img/` may come from
 [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
@@ -252,6 +281,17 @@ cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release --target psx-runtime
 ```
 
+On an Apple Silicon Mac, use the preset for the last two commands. It uses Xcode's
+compiler and keeps Homebrew libraries out. The tools need Python 3.11 or newer.
+
+```bash
+cmake --preset macos-arm64
+cmake --build --preset macos-arm64
+```
+
+A development build keeps its settings next to the executable, not in Application
+Support; only the packaged app does that.
+
 Releases: because `generated/` is not committed, release builds are made
 locally from your own disc. Bump `VERSION`, commit, then run:
 
@@ -266,6 +306,15 @@ executable and writes `dist/RascalRecomp-v<version>-windows-x64.zip` with a
 generated C. Packaging settings live in `packaging/release.toml`; see
 `psxrecomp/docs/RELEASING_A_TITLE.md`.
 
+The macOS release is made on an Apple Silicon Mac with one command, which writes
+`dist/RascalRecomp-v<version>-macos-arm64.zip` and its `.sha256`:
+
+```bash
+tools/package_macos.sh
+```
+
+See `docs/MACOS_BUILD_PLAN.md`.
+
 ### Recording a play session
 
 Local and playtest builds record every session, so a bug can be replayed.
@@ -276,7 +325,7 @@ Diagnostics** in the launcher's mods.
 2. Press L3 + R3 together at a bug to mark it and save a screenshot. With
    Analog Controls on, R3 also puts the camera back behind Rascal.
 3. Quit normally. The session is in `saves/diagnostics/session-<timestamp>`
-   beside the executable. Loading a save state starts a new session folder.
+   in the game folder. Loading a save state starts a new session folder.
 
 Replay it with the executable that recorded it, so keep a copy before
 rebuilding:

@@ -1,7 +1,8 @@
 # macOS build plan (Apple Silicon)
 
-Status: planned, not started. Written 2026-12-23 against psxrecomp `b0e61973`
-and recomp-ui `3f1d6f1`.
+Status: steps 1, 3, 4 and 6 done. Step 5 is done except on a Mac without Homebrew or
+Xcode. The game runs (step 2), but its checks are not recorded here. Written
+2026-12-23 against psxrecomp `b0e61973` and recomp-ui `3f1d6f1`.
 
 Goal: a self-contained `Rascal Recompiled.app`, shipped as a zip with a
 `.sha256`, that runs on Macs without Homebrew or developer tools.
@@ -120,38 +121,73 @@ downloaded (quarantined) app. These are in step 5.
 
 ### 4. Add `tools/package_macos.sh`
 
-One command that builds the public version, stages the notices and
-`START_HERE.txt` with `@VERSION@` filled in, packages the app, re-signs it if
-the launch script changed, and writes the zip and `.sha256`.
+Done. One command, which publishes nothing:
 
-For the launch script from step 3:
+```sh
+tools/package_macos.sh
+```
 
-- Stage `psxrecomp/LICENSE` as `runtime/licenses/psxrecomp-LICENSE`. The
-  framework's packager does not add it.
-- Pass `--data game_options.toml`.
-- Replace `Contents/MacOS/Rascal Recompiled` with `packaging/macos/launch.sh`,
-  then re-sign the app and make the zip. Package with `--no-zip`, since the
-  packager would otherwise zip its own launch script.
-- Pass `--bundle-id`. The default is under the framework author's name.
+It regenerates the game C, builds the public version with the
+`macos-arm64-public` preset, packages the app with our launch script and all the
+notices, re-signs it, and writes `dist/RascalRecomp-v<VERSION>-macos-arm64.zip`
+and its `.sha256`. It needs a clean tree. With `--allow-dirty` it makes a test zip
+named `-dirty`, and `--skip-build` packages the existing build.
 
 Checks on top of the framework's gates:
 
-- The packaged `Rascal` is an arm64 Mach-O binary, not the launch script.
-- Developer-channel mods are excluded, and Playtest Diagnostics is off.
-- No disc data, retail BIOS or generated C is included.
+- The packaged `Rascal` is an arm64 program for macOS 11.0, and the app starts
+  with our launch script.
+- The Windows and Linux packages' content rules: no disc data, retail BIOS,
+  source or player files, no developer mods, and Playtest Diagnostics off.
+- The signature is valid after unpacking the finished zip.
+
+The app identifier is `io.github.stevenh34.rascal-recompiled`. Keep it once
+released, because macOS ties permissions to it.
+
+Tested with a `-dirty` zip: it unpacks with a valid signature, contains no
+build-machine paths, runs the game headless and opens the launcher. Planted source
+code, a playtest build and Diagnostics turned on were each refused.
+
+The app icon is `packaging/macos/AppIcon.icns`, the project's controller mark in Mac
+proportions. The script leaves out `assets/psxrecomp.png`, because the game would
+replace the Dock icon with it while running.
 
 ### 5. Test the finished zip
 
-- Unzip it as a downloaded (quarantined) app and launch it.
-- Save to a memory card and a save state, quit, relaunch and load both.
-- Replace the app with a fresh copy and confirm the saves survive.
-- Confirm `codesign --verify --deep --strict` still passes after playing.
-- If possible, repeat on a Mac without Homebrew or Xcode.
+Done except for a second Mac, with the uncommitted (`-dirty`) v0.2.0 zip and temporary home folders.
+
+| Check | Result |
+|---|---|
+| Unpacked by Archive Utility from a zip marked as a download: quarantine carries over, signature valid | Passed |
+| macOS blocks the first launch and nothing runs | Passed |
+| Getting past the block with **Open Anyway**; the launcher opens and the instructions match | Passed (done by hand) |
+| Save to a memory card, quit, relaunch, load | Passed |
+| Save a state from the F7 menu, quit, relaunch, load | Passed |
+| Both load after replacing the app with a fresh copy at a new path | Passed |
+| `codesign --verify --deep --strict` after playing | Passed |
+| A Mac without Homebrew or Xcode | Not tested |
+
+Saving was tested in the public build with real key presses, on a copy without the
+quarantine mark. To reach the save machine quickly, the test started from a save state
+made by the debug build.
+
+A quarantined app that has not been moved runs from a random read-only path (macOS app
+translocation). `launch.sh` refreshes its links at every launch, so this works: the approved
+app ran that way, opened its launcher and wrote its settings to Application Support.
+Because it was opened where it was unpacked, moving it to Applications first, as the
+README says, has not been tested with a quarantined copy.
 
 ### 6. Update the docs
 
-Cover macOS install, first launch, save location and build steps in `README.md`
-and `START_HERE.txt`. Publishing a release is a separate, manual decision.
+Done. `README.md` and `START_HERE.txt` cover macOS install, first launch, save
+location and updating, and the README covers building and packaging. Both ship in
+every platform's zip, so they describe all platforms.
+
+The first launch steps are written from how macOS treats apps that are not
+notarized. Check them against the real thing in step 5.
+
+When the macOS build is released, update the Status section of the README, which
+says it is still in testing. Publishing a release is a separate, manual decision.
 
 ## Decisions assumed
 
