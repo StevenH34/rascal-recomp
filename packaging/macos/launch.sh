@@ -67,5 +67,9 @@ link licenses licenses
 # Crash and session reports go to the working directory.
 cd "$DATA" || fail "Could not open $DATA"
 
+# The launcher finds the real executable, not argv[0], when it saves the disc path.
+# codegen_setup.c reads this to keep those files out of the signed app.
+export RASCAL_DATA_DIR="$DATA"
+
 export SDL_JOYSTICK_HIDAPI_STEAM=1
 exec -a "$DATA/$BINARY" "$MACOS_DIR/$BINARY" "$@"

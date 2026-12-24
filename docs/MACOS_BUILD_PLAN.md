@@ -113,6 +113,10 @@ folder, which holds:
 parent folders for a `.git` or `.gitignore`, so a player with `~/.gitignore`
 would get their saves in `~/saves`. The script refuses to start if it is missing.
 
+The launcher is an exception: it finds the real executable, so it would also save the
+disc and BIOS paths inside the app and break its signature. The script sets
+`RASCAL_DATA_DIR`, and `codegen_setup.c` then saves them only in the data folder.
+
 Tested on a playtest build packaged by hand, with a temporary home folder:
 
 - The game runs headless, and the launcher opens with its fonts and images.
@@ -144,7 +148,8 @@ It regenerates the game C, builds the public version with the
 `macos-arm64-public` preset, packages the app with our launch script and all the
 notices, re-signs it, and writes `dist/RascalRecomp-v<VERSION>-macos-arm64.zip`
 and its `.sha256`. It needs a clean tree. With `--allow-dirty` it makes a test zip
-named `-dirty`, and `--skip-build` packages the existing build.
+named `-dirty`. `--skip-build` packages the existing build, but only if this script made
+it from a clean checkout of the current commit; otherwise it needs `--allow-dirty`.
 
 Checks on top of the framework's gates:
 
@@ -152,6 +157,8 @@ Checks on top of the framework's gates:
   with our launch script.
 - The Windows and Linux packages' content rules: no disc data, retail BIOS,
   source or player files, no developer mods, and Playtest Diagnostics off.
+- Only the mods staged by the build are packaged, not texture packs or dumps left by
+  running it in place.
 - The signature is valid after unpacking the finished zip.
 
 The app identifier is `io.github.stevenh34.rascal-recompiled`. Keep it once

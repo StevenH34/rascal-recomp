@@ -48,7 +48,7 @@
     {
       "name": "macos-arm64",
       "configurePreset": "macos-arm64",
-      "targets": ["psx-runtime"]
+      "targets": ["psx-runtime", "rascal_controls_test"]
     },
     {
       "name": "macos-arm64-public",

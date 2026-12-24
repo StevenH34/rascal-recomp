@@ -5,7 +5,8 @@
 #
 #   tools/package_macos.sh [--skip-build] [--allow-dirty]
 #
-#   --skip-build   package the existing build-macos-public as it is
+#   --skip-build   package the existing build-macos-public, if this script built it
+#                  from the current commit
 #   --allow-dirty  package with uncommitted changes; the zip is named -dirty
 #
 # Needs Xcode, CMake, Ninja, Python 3.11+ and the disc files in disc/.
@@ -34,7 +35,7 @@ for arg in "$@"; do
     case "$arg" in
         --skip-build) SKIP_BUILD=1 ;;
         --allow-dirty) ALLOW_DIRTY=1 ;;
-        -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $arg" ;;
     esac
 done
@@ -45,10 +46,13 @@ done
 
 VERSION="$(tr -d '[:space:]' < VERSION)"
 LABEL="v$VERSION"
+COMMIT="$(git rev-parse HEAD)"
+TREE=clean
 if [ -n "$(git status --porcelain)" ] || [ -n "$(git submodule status --recursive | grep '^[+U]' || true)" ]; then
     [ "$ALLOW_DIRTY" = 1 ] ||
         die "there are uncommitted changes. Commit them, or pass --allow-dirty for a test package."
     LABEL="$LABEL-dirty"
+    TREE=dirty
 fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/rascal-package.XXXXXX")"
@@ -68,8 +72,14 @@ printf '#!/bin/sh\nexec "%s" "$@"\n' "$PYTHON" > "$WORK/bin/python3"
 chmod +x "$WORK/bin/python3"
 export PATH="$WORK/bin:$PATH"
 
+# What the build was made from: commit, clean or dirty, and the binary's SHA-256.
+# --skip-build needs it, because the version alone does not identify a build.
+STAMP="$BUILD/package_source.txt"
+binary_sha() { shasum -a 256 "$BUILD/$BINARY" | cut -d ' ' -f 1; }
+
 # ---- build -------------------------------------------------------------------
 if [ "$SKIP_BUILD" = 0 ]; then
+    rm -f "$STAMP"
     step "Regenerating the game C"
     [ -f disc/SLUS_005.42 ] || die "disc/SLUS_005.42 is missing. Run the generate step in README.md first."
     [ -d build-recompiler ] ||
@@ -81,6 +91,7 @@ if [ "$SKIP_BUILD" = 0 ]; then
     step "Building $LABEL (public)"
     cmake --preset "$PRESET"
     cmake --build --preset "$PRESET"
+    printf '%s %s %s\n' "$COMMIT" "$TREE" "$(binary_sha)" > "$STAMP"
 fi
 
 [ -f "$BUILD/$BINARY" ] || die "no build in $BUILD. Run without --skip-build."
@@ -89,6 +100,14 @@ for setting in PSX_RELEASE_CHANNEL:STRING=public PSXRECOMP_REQUIRE_GAME_C:BOOL=O
 done
 [ "$(tr -d '[:space:]' < "$BUILD/psx_game_version.txt")" = "$VERSION" ] ||
     die "$BUILD was built for another version. Run without --skip-build."
+if [ "$SKIP_BUILD" = 1 ]; then
+    BUILT="$(cat "$STAMP" 2>/dev/null || true)"
+    if [ "$BUILT" != "$COMMIT clean $(binary_sha)" ]; then
+        [ "$ALLOW_DIRTY" = 1 ] ||
+            die "$BUILD was not built from a clean checkout of this commit. Run without --skip-build, or pass --allow-dirty for a test package."
+        LABEL="v$VERSION-dirty"
+    fi
+fi
 
 # ---- package -----------------------------------------------------------------
 step "Packaging"
@@ -106,6 +125,11 @@ cp game.toml game_options.toml README.md LICENSE "$INPUT/"
 grep -q '@VERSION@' packaging/release/START_HERE.txt || die "START_HERE.txt has no @VERSION@."
 sed "s/@VERSION@/$VERSION/g" packaging/release/START_HERE.txt > "$INPUT/START_HERE.txt"
 
+# Only the mods the build staged. Running the build in place adds the developer's
+# own files beside them, such as textures dumped from the game.
+mkdir "$WORK/mods"
+cp -a "$BUILD/mods/bundled" "$BUILD/mods/README.md" "$WORK/mods/"
+
 # --doc, --data and --require-mod must all be given: the packager fails on
 # macOS's Bash 3.2 without them. --no-zip, because the app still changes below.
 bash "$FRAMEWORK/tools/package_release_macos.sh" \
@@ -113,7 +137,7 @@ bash "$FRAMEWORK/tools/package_release_macos.sh" \
     --bin "$BINARY" --app-name "$APP_NAME" --package "$PACKAGE" \
     --bundle-id "$BUNDLE_ID" --version "v$VERSION" \
     --game-config game.toml --data game_options.toml --doc START_HERE.txt \
-    --exclude-dev-mods \
+    --mods-src "$WORK/mods" --exclude-dev-mods \
     --require-mod rascal.enhancement.analog-controls/1.0.0/manifest.toml \
     --require-mod rascal.enhancement.skip-splash/1.0.0/manifest.toml \
     --no-zip
@@ -151,6 +175,9 @@ cmp -s packaging/macos/launch.sh "$APP/Contents/MacOS/$APP_NAME" || die "wrong l
     cmp -s packaging/macos/AppIcon.icns "$RESOURCES/AppIcon.icns" || die "the app has no icon."
 [ "$(ls -A "$STAGE" | sort | tr '\n' '|')" = "$(printf '%s\n' LICENSE README.md START_HERE.txt licenses "$APP_NAME.app" | sort | tr '\n' '|')" ] ||
     die "unexpected files beside the app: $(ls -A "$STAGE" | tr '\n' ' ')"
+
+[ "$(ls -A "$RESOURCES/mods" | sort | tr '\n' '|')" = "$(printf '%s\n' README.md bundled | sort | tr '\n' '|')" ] ||
+    die "unexpected files in the app's mods folder: $(ls -A "$RESOURCES/mods" | tr '\n' ' ')"
 
 # The same content rules as the Windows and Linux packages: no disc data, retail
 # BIOS, source, player files or developer mods, and Playtest Diagnostics off.
